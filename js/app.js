@@ -11,6 +11,7 @@ import { buildFactory } from './factory3d.js';
 import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js';
 import { drawPlan } from './plan2d.js';
 import { qrCanvas } from './textures.js';
+import { zoneById } from './site.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -80,9 +81,19 @@ async function init() {
   renderRules();
   await loadLayout(defaultLayout(), { source: '내장 예시 배치도', fly: true });
   stepState(1, 'done', '내장 예시 배치도');
-  selectQR(S.layout.qr[Math.min(6, S.layout.qr.length - 1)]?.id);
+  selectQR(startQRFromURL() || S.layout.qr[Math.min(6, S.layout.qr.length - 1)]?.id);
   setInterval(sensorTick, 1000);
   if (S.server) setInterval(pollUsers, 1500);
+}
+
+/** 구역 QR(fire.html?zone=Z1-05)로 들어왔으면 그 구역에 있는(없으면 가장 가까운) 안내판에서 출발 */
+function startQRFromURL() {
+  const z = zoneById(new URLSearchParams(location.search).get('zone') || '');
+  if (!z || z.floor !== 0 || !S.layout.qr.length) return null;
+  const cx = z.x + z.w / 2, cz = z.z + z.d / 2;
+  const inZone = S.layout.qr.filter((q) => q.zone === z.name);
+  const pool = inZone.length ? inZone : S.layout.qr;
+  return pool.reduce((b, q) => (Math.hypot(q.x - cx, q.z - cz) < Math.hypot(b.x - cx, b.z - cz) ? q : b)).id;
 }
 
 // ---------------- ②③ 배치도 → 3D + 감지기 + QR ----------------

@@ -1,85 +1,39 @@
 // 주제 B · 건물별 소화기 위치·교체일 지도
-// 1층 배치도는 주제 C(3D 관제)와 같은 가상 공장(layout.js)을 쓰고, 2층은 여기서 만든 예시 층이다.
-// 소화기 정보는 모두 "예시 데이터"이며, 교체일은 오늘 날짜를 기준으로 만들어 언제 열어도 임박 항목이 보이게 했다.
-import { defaultLayout, zoneAt } from './layout.js';
+// 층 배치도·소화기 대장은 site.js(현장 대장, 예시 데이터)를 쓴다. 교체일은 오늘 기준으로 만들어 언제 열어도 임박 항목이 보인다.
+// 구역 QR(extmap.html?zone=Z1-03)로 들어오면 그 층·구역을 바로 보여 주고, 주제 A 점검에서 '이상'으로 찍힌 소화기는 ⚠ 표시한다.
+import { FLOORS, EXT, ZONES, extInfo, extOverrides, EXT_KEY, LIFE_Y, SOON, WARN, TODAY, iso, addYears, zoneFromURL } from './site.js';
+import { openIssues } from './checklist.js';
+import { getMe, mountMeChip } from './me.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const SOON = 30, WARN = 90, LIFE_Y = 10; // 30일 안 = 빨강, 90일 안 = 주황, 분말 소화기 내용연수 10년
-const KEY = 'fg.ext.v1';
-
-// ---- 날짜
-const DAY = 86400000;
-const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const TODAY = midnight(new Date());
-const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const addYears = (d, n) => new Date(d.getFullYear() + n, d.getMonth(), d.getDate());
+const KEY = EXT_KEY;
 const ko = (d) => `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-const dleft = (due) => Math.round((midnight(due) - TODAY) / DAY);
-const level = (n) => (n <= SOON ? 'red' : n <= WARN ? 'amber' : 'green');
 const COLOR = { red: '#dc2626', amber: '#f59e0b', green: '#16a34a' };
 const ddayText = (n) => (n < 0 ? `${-n}일 지남` : n === 0 ? '오늘' : n > 365 ? `${(n / 365).toFixed(1)}년 남음` : `D-${n}`);
 
-// ---- 층 배치도
-const F1 = defaultLayout();
-F1.label = '1층 · 생산동';
-const F2 = {
-  label: '2층 · 사무·휴게', name: '1동 2층', width: 40, depth: 16,
-  walls: [
-    { x1: 0, z1: 0, x2: 40, z2: 0 }, { x1: 40, z1: 0, x2: 40, z2: 16 }, { x1: 40, z1: 16, x2: 0, z2: 16 }, { x1: 0, z1: 16, x2: 0, z2: 0 },
-    { x1: 0, z1: 7, x2: 40, z2: 7 }, { x1: 0, z1: 9, x2: 40, z2: 9 },
-    { x1: 14, z1: 0, x2: 14, z2: 7 }, { x1: 26, z1: 0, x2: 26, z2: 7 }, { x1: 34, z1: 0, x2: 34, z2: 7 },
-    { x1: 12, z1: 9, x2: 12, z2: 16 }, { x1: 20, z1: 9, x2: 20, z2: 16 }, { x1: 26, z1: 9, x2: 26, z2: 16 }, { x1: 32, z1: 9, x2: 32, z2: 16 },
-  ],
-  zones: [
-    { name: '사무실 A', x: 0, z: 0, w: 14, d: 7 }, { name: '사무실 B', x: 14, z: 0, w: 12, d: 7 }, { name: '회의실', x: 26, z: 0, w: 8, d: 7 },
-    { name: '전기실', x: 34, z: 0, w: 6, d: 7 }, { name: '복도', x: 0, z: 7, w: 40, d: 2 }, { name: '휴게실', x: 0, z: 9, w: 12, d: 7 },
-    { name: '탈의실', x: 12, z: 9, w: 8, d: 7 }, { name: '화장실', x: 20, z: 9, w: 6, d: 7 }, { name: '계단실', x: 26, z: 9, w: 6, d: 7 }, { name: '자료 창고', x: 32, z: 9, w: 8, d: 7 },
-  ],
-  objects: [
-    ...[3, 7, 11].flatMap((x) => [{ x, z: 2.5, w: 1.6, d: 0.8 }, { x, z: 4.8, w: 1.6, d: 0.8 }]),
-    ...[17, 21].flatMap((x) => [{ x, z: 2.5, w: 1.6, d: 0.8 }, { x, z: 4.8, w: 1.6, d: 0.8 }]),
-    { x: 30, z: 3.5, w: 4, d: 1.6, name: '회의 테이블' }, { x: 37, z: 2, w: 3.6, d: 1, name: '배전반' },
-    { x: 6, z: 12.5, w: 4, d: 1.4, name: '테이블' }, { x: 16, z: 15.4, w: 6, d: 0.6 }, { x: 36, z: 12.5, w: 0.8, d: 5 },
-  ],
-  exits: [{ id: 'S1', name: '계단실', x: 29, z: 13.5 }, { id: 'S2', name: '서쪽 비상계단', x: 0, z: 8 }],
-};
-const FLOORS = [F1, F2];
+const override = extOverrides();
+const info = (e) => extInfo(e, override);
 
-// ---- 소화기(예시 데이터): [x, z, 교체까지 남은 일수, 종류]
-const P33 = '분말 ABC 3.3kg', P20 = '분말 ABC 20kg(대형)', CO2 = '이산화탄소 4.6kg';
-const left1 = [-12, 9, 23, 58, 130, 260, 410, 700, 1100, 1500, 2100, 2600, 3000, 3300, 17, 80];
-const RAW = [
-  ...F1.safety.filter((s) => s.type === 'extinguisher').map((s, k) => [0, s.x, s.z, left1[k % left1.length], null]),
-  ...[[7, 6.3, 5], [20, 6.3, 300], [30, 6.3, 75], [37, 5.8, 1900, CO2], [5, 9.7, 28], [38.5, 8, 900]].map(([x, z, n, t]) => [1, x, z, n, t || P33]),
-];
-let override = {};
-try { override = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { override = {}; }
-
-const EXT = RAW.map(([f, x, z, n, type], k) => {
-  const fl = FLOORS[f];
-  const no = RAW.slice(0, k).filter((r) => r[0] === f).length + 1;
-  const id = `${f + 1}F-${String(no).padStart(2, '0')}`;
-  const zone = f === 0 ? zoneAt(F1, x, z) : (F2.zones.find((zn) => x >= zn.x && x <= zn.x + zn.w && z >= zn.z && z <= zn.z + zn.d)?.name || '2층');
-  const t = type || (zone === '위험물 저장소' ? P20 : P33);
-  const due0 = addDays(TODAY, n);
-  const made0 = addYears(due0, -LIFE_Y);
-  return { id, floor: f, x, z, zone, type: t, made0, installed0: addDays(made0, 45 + (k * 37) % 120), checked: addDays(TODAY, -((k * 11) % 40) - 3), fl };
-});
-function info(e) {
-  const o = override[e.id];
-  const made = o ? parse(o.made) : e.made0;
-  const installed = o ? parse(o.made) : e.installed0;
-  const due = addYears(made, LIFE_Y);
-  const n = dleft(due);
-  return { made, installed, due, n, lv: level(n), replaced: !!o };
+// 주제 A 점검에서 '이상'으로 기록된 소화기(조치 전) → { '1F-03': [{item, a, rec}] }
+const ISSUES = {};
+for (const x of openIssues()) {
+  if (x.item.gk !== 'ext') continue;
+  const units = x.a.units?.length ? x.a.units : (ZONES.find((z) => z.id === x.rec.zoneId)?.ext || []);
+  for (const u of units) (ISSUES[u] ||= []).push(x);
 }
 
 // ---- 상태
-const S = { floor: 0, filter: 'all', sel: null };
+const S = { floor: 0, filter: 'all', sel: null, zone: zoneFromURL() };
 $('floors').innerHTML = FLOORS.map((f, i) => `<button data-floor="${i}">${f.label}</button>`).join('');
+if (S.zone) {
+  const z = S.zone;
+  $('zoneBand').hidden = false;
+  $('zoneBand').innerHTML = `<span class="qr">QR ${z.id}</span><span class="zn">📍 ${esc(z.name)}</span>
+    <span>${esc(z.floorLabel)} · 이 구역 소화기 <b>${z.ext.length}</b>대</span><span id="meChip"></span>
+    <a class="muted" href="zone.html?z=${z.id}">구역 화면</a> <a class="muted" href="extmap.html">전체 보기</a>`;
+  mountMeChip($('meChip'));
+}
 
 function render() {
   document.querySelectorAll('[data-floor]').forEach((b) => b.classList.toggle('on', +b.dataset.floor === S.floor));
@@ -103,6 +57,8 @@ function drawMap(L, items) {
     const outer = (w.z1 === 0 && w.z2 === 0) || (w.z1 === D && w.z2 === D) || (w.x1 === 0 && w.x2 === 0) || (w.x1 === W && w.x2 === W);
     return `<line x1="${w.x1}" y1="${w.z1}" x2="${w.x2}" y2="${w.z2}" stroke="#2b3647" stroke-width="${outer ? 0.45 : 0.25}" stroke-linecap="square"/>`;
   }).join('');
+  const zf = S.zone && FLOORS[S.zone.floor] === L ? S.zone : null;
+  const focus = zf ? `<rect x="${zf.x}" y="${zf.z}" width="${zf.w}" height="${zf.d}" fill="rgba(194,65,12,.08)" stroke="#c2410c" stroke-width=".35" stroke-dasharray="1 .6"/>` : '';
   const exits = L.exits.map((e) => `<g><rect x="${e.x - 1}" y="${e.z - 0.8}" width="2" height="1.6" rx=".2" fill="#16a34a"/><text x="${e.x}" y="${e.z + 0.05}" font-size=".8" fill="#fff" text-anchor="middle" dominant-baseline="middle" font-weight="900">${esc(e.id)}</text></g>`).join('');
   const dots = items.filter(({ i }) => S.filter === 'all' || i.n <= SOON).map(({ e, i }) => {
     const c = COLOR[i.lv], sel = S.sel === e.id;
@@ -111,12 +67,13 @@ function drawMap(L, items) {
       ${sel ? `<circle cx="${e.x}" cy="${e.z}" r="1.6" fill="none" stroke="#1d4ed8" stroke-width=".3"/>` : ''}
       <circle cx="${e.x}" cy="${e.z}" r="1.6" fill="transparent"/>
       <circle class="dot" cx="${e.x}" cy="${e.z}" r=".8" fill="${c}" stroke="#fff" stroke-width=".25"/>
-      ${i.lv === 'red' || sel ? `<text x="${e.x}" y="${e.z - 1.5}" font-size="${fs * 0.85}" text-anchor="middle" font-weight="900" fill="${sel ? '#1d4ed8' : c}" stroke="#fff" stroke-width=".35" paint-order="stroke">${e.id}</text>` : ''}
+      ${ISSUES[e.id] ? `<g><circle cx="${e.x + 0.85}" cy="${e.z - 0.85}" r=".62" fill="#7c3aed" stroke="#fff" stroke-width=".15"/><text x="${e.x + 0.85}" y="${e.z - 0.82}" font-size=".8" fill="#fff" text-anchor="middle" dominant-baseline="middle" font-weight="900">!</text></g>` : ''}
+      ${i.lv === 'red' || sel ?`<text x="${e.x}" y="${e.z - 1.5}" font-size="${fs * 0.85}" text-anchor="middle" font-weight="900" fill="${sel ? '#1d4ed8' : c}" stroke="#fff" stroke-width=".35" paint-order="stroke">${e.id}</text>` : ''}
     </g>`;
   }).join('');
   const svg = $('map');
   svg.setAttribute('viewBox', `${-pad} ${-pad} ${W + pad * 2} ${D + pad * 2}`);
-  svg.innerHTML = `<rect x="0" y="0" width="${W}" height="${D}" fill="#fff"/>${zones}${objs}${labels}${walls}${exits}${dots}`;
+  svg.innerHTML = `<rect x="0" y="0" width="${W}" height="${D}" fill="#fff"/>${zones}${focus}${objs}${labels}${walls}${exits}${dots}`;
 }
 
 function renderDetail() {
@@ -134,19 +91,23 @@ function renderDetail() {
       <dt>교체 예정일</dt><dd>${ko(i.due)} <span class="muted">(제조 후 ${LIFE_Y}년)</span></dd>
       <dt>마지막 점검</dt><dd>${ko(e.checked)}</dd>
     </dl>
+    ${(ISSUES[e.id] || []).map((x) => `<p class="warn-box" style="margin:0 0 10px;background:#f3ecff;border-color:#d7c4fb;color:#4c1d95">⚠ <b>점검에서 이상 발견</b>${x.a.memo ? `: ${esc(x.a.memo)}` : ''}<br><span class="muted">항목 "${esc(x.item.t)}" · ${esc(x.rec.date)} · ${esc(x.rec.who || '')} · <a href="check.html?zone=${x.rec.zoneId}">점검 기록 보기</a></span></p>`).join('')}
     ${i.replaced
-      ? `<div class="row"><span class="tag green">✓ 새 소화기로 교체됨</span><button class="btn small" data-undo="${e.id}">되돌리기</button></div>`
+      ? `<div class="row"><span class="tag green">✓ 새 소화기로 교체됨</span>${override[e.id]?.by ? `<span class="muted">${esc(override[e.id].by)}</span>` : ''}<button class="btn small" data-undo="${e.id}">되돌리기</button></div>`
       : `<button class="btn ${i.lv === 'red' ? 'primary' : ''} block" data-replace="${e.id}">🔄 교체 완료로 기록</button>`}`;
 }
 
 function renderList(all) {
-  const list = all.filter((x) => x.i.n <= WARN).sort((a, b) => a.i.n - b.i.n);
-  $('soonList').innerHTML = list.length ? list.map(({ e, i }) => `
+  const row = ({ e, i }) => `
     <div class="li ${S.sel === e.id ? 'on' : ''}" data-ext="${e.id}">
       <i style="background:${COLOR[i.lv]}"></i>
-      <div><div class="nm">${e.id} · ${esc(e.zone)}</div><div class="sub2">${esc(e.type)} · 교체 ${ko(i.due)}</div></div>
+      <div><div class="nm">${e.id} · ${esc(e.zone)}${ISSUES[e.id] ? ' <span class="tag" style="background:#f3ecff;color:#6d28d9">⚠ 점검 이상</span>' : ''}</div><div class="sub2">${esc(e.type)} · 교체 ${ko(i.due)}</div></div>
       <span class="dday ${i.lv}" style="font-size:13px">${ddayText(i.n)}</span>
-    </div>`).join('') : '<div class="empty">90일 안에 교체할 소화기가 없습니다 👍</div>';
+    </div>`;
+  const mine = S.zone ? all.filter((x) => x.e.zoneId === S.zone.id).sort((a, b) => a.i.n - b.i.n) : [];
+  const list = all.filter((x) => (x.i.n <= WARN || ISSUES[x.e.id]) && !mine.includes(x)).sort((a, b) => a.i.n - b.i.n);
+  $('soonList').innerHTML = (S.zone ? `<div class="muted" style="padding:2px 8px 4px;font-weight:800">📍 ${esc(S.zone.name)} (${mine.length}대)</div>${mine.length ? mine.map(row).join('') : '<div class="empty" style="padding:8px">이 구역에는 소화기가 없습니다</div>'}<div class="muted" style="padding:10px 8px 4px;font-weight:800">건물 전체 · 교체 임박·점검 이상</div>` : '')
+    + (list.length ? list.map(row).join('') : '<div class="empty">90일 안에 교체할 소화기가 없습니다 👍</div>');
 }
 
 function select(id) {
@@ -162,7 +123,8 @@ document.addEventListener('click', (ev) => {
   else if (t.dataset.floor) { S.floor = +t.dataset.floor; render(); }
   else if (t.dataset.f) { S.filter = t.dataset.f; render(); }
   else if (t.dataset.replace) {
-    override[t.dataset.replace] = { made: iso(TODAY) };
+    const me = getMe();
+    override[t.dataset.replace] = { made: iso(TODAY), by: me ? `${me.name} 기록` : '' };
     store(); toast(`${t.dataset.replace} 교체 완료 — 다음 교체는 ${ko(addYears(TODAY, LIFE_Y))}`); render();
   } else if (t.dataset.undo) { delete override[t.dataset.undo]; store(); render(); }
 });
@@ -172,7 +134,8 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 2600);
 }
 
-// 처음에는 가장 급한 소화기를 골라 둔다
-S.sel = EXT.map((e) => ({ e, n: info(e).n })).sort((a, b) => a.n - b.n)[0].e.id;
-S.floor = EXT.find((e) => e.id === S.sel).floor;
+// 처음에는 가장 급한 소화기를 골라 둔다(구역 QR이면 그 구역 안에서)
+const pool = S.zone && S.zone.ext.length ? EXT.filter((e) => e.zoneId === S.zone.id) : EXT;
+S.sel = pool.map((e) => ({ e, n: info(e).n })).sort((a, b) => a.n - b.n)[0].e.id;
+S.floor = S.zone ? S.zone.floor : EXT.find((e) => e.id === S.sel).floor;
 render();

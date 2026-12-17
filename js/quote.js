@@ -1,6 +1,7 @@
 // 주제 D · 소화설비 견적 도우미 화면
 import { USES, PYEONG, estimate, fmtArea, won } from './quote-rules.js';
 import { initAI } from './quote-ai.js';
+import { zoneFromURL, siteSummary, SITE_NAME } from './site.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -137,7 +138,7 @@ function renderDoc(r) {
       <tr><th>용도</th><td>${esc(i.use)}</td><th>희망 시기</th><td>${esc(f.when)}</td></tr>
       <tr><th>규모</th><td colspan="3">한 층 ${fmtArea(i.floorArea)} (약 ${(i.floorArea / PYEONG).toFixed(0)}평) · 지상 ${i.above}층${i.below ? ` · 지하 ${i.below}층` : ''} · 연면적 ${fmtArea(i.totalArea)}</td></tr>
       <tr><th>특이 사항</th><td colspan="3">${[i.fireproof ? '내화 구조' : '비내화 구조', i.windowless ? '창문 없는 층 있음' : '', i.kitchens ? `주방 ${i.kitchens}곳` : '', i.boilers ? `보일러·전기실 ${i.boilers}곳` : '', `층마다 출입구 ${i.exits}곳`, i.rooms ? `한 층 방 ${i.rooms}개` : ''].filter(Boolean).join(' · ')}</td></tr>
-      ${S.ai ? `<tr><th>근거 자료</th><td colspan="3">${esc(S.ai.docs.join(', ') || '첨부 자료')} — ${S.ai.source === 'ai' ? 'AI 자동 분석 후 확인' : '예시 자료 값'}</td></tr>` : ''}
+      ${S.ai ? `<tr><th>근거 자료</th><td colspan="3">${esc(S.ai.docs.join(', ') || '첨부 자료')} — ${S.ai.source === 'ai' ? 'AI 자동 분석 후 확인' : S.ai.source === 'site' ? '현장 설비 대장(구역 QR)에서 자동 입력' : '예시 자료 값'}</td></tr>` : ''}
       ${S.ai?.missing?.length ? `<tr><th>현장 확인</th><td colspan="3">${S.ai.missing.map(esc).join(' · ')}</td></tr>` : ''}
     </table>
     <table class="items">
@@ -177,3 +178,10 @@ $('btnCopy').onclick = async () => {
 
 update();
 initAI({ onApply: applyAI });
+
+// 구역 QR(quote.html?zone=Z1-05)로 들어오면 현장 건물 대장으로 칸을 채운다
+const qz = zoneFromURL();
+if (qz) {
+  applyAI(siteSummary(), { source: 'site', docs: ['현장 설비 대장'], missing: ['이미 설치된 설비 현황', '층별 천장 높이'] });
+  document.querySelector('main').insertAdjacentHTML('afterbegin', `<div class="zone-band no-print"><span class="qr">QR ${qz.id}</span><span class="zn">📍 ${esc(qz.name)}</span><span>${esc(SITE_NAME)}의 건물 정보(용도·면적·층수·출입구)를 대장에서 자동으로 채웠습니다.</span><a class="muted" href="zone.html?z=${qz.id}">구역 화면</a></div>`);
+}

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>구역 QR 스티커 인쇄</title>
+  <link rel="stylesheet" href="css/kit.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <style>
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+    .stk { border: 2px solid var(--navy); border-radius: 14px; background: #fff; padding: 12px; text-align: center; break-inside: avoid; }
+    .stk .top { background: var(--navy); color: #fff; border-radius: 8px; padding: 5px; font-weight: 900; font-size: 13px; }
+    .stk svg { width: 160px; height: 160px; display: block; margin: 8px auto 4px; }
+    .stk .zn { font-size: 20px; font-weight: 900; letter-spacing: -.5px; }
+    .stk .fl { font-size: 12.5px; color: var(--mute); }
+    .stk .eq { font-size: 11.5px; color: var(--ink2); margin-top: 6px; line-height: 1.45; }
+    .stk .id { font-size: 11px; color: var(--mute); margin-top: 4px; }
+    .stk a { color: inherit; text-decoration: none; }
+    @media print {
+      .grid { grid-template-columns: repeat(3, 1fr); gap: 8mm; }
+      .stk { border-width: 1.5px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="app-head"><div class="in">
+    <a class="home" href="./">← 홈</a>
+    <span class="letter">QR</span>
+    <div class="grow"><h1>구역 QR 스티커 인쇄</h1><p>구역마다 한 장씩 벽에 붙이면, 찍는 사람·구역이 자동으로 들어갑니다</p></div>
+  </div></header>
+  <main class="wrap">
+    <section class="card no-print">
+      <div class="row">
+        <div class="seg" id="floors"></div>
+        <button class="btn primary" onclick="print()">🖨 인쇄</button>
+        <a class="btn" href="zone.html">📱 찍은 것처럼 미리 보기</a>
+      </div>
+      <p class="muted" id="note" style="margin:10px 0 0"></p>
+    </section>
+    <div class="grid" id="grid"></div>
+  </main>
+  <script type="module">
+    import { FLOORS, ZONES, SITE_NAME, zoneEquipment } from './js/site.js';
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const base = new URL('zone.html', location.href).href.split('?')[0];
+    const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+    $('note').innerHTML = `QR 주소: <b>${esc(base)}?z=구역번호</b>${local ? ' — ⚠ 지금은 이 컴퓨터 주소라 휴대폰에서 열리지 않습니다. 웹 링크(GitHub Pages)에서 인쇄하세요.' : ' — 휴대폰 카메라로 찍으면 바로 열립니다.'}`;
+    let floor = 'all';
+    $('floors').innerHTML = `<button data-f="all" class="on">전체 ${ZONES.length}장</button>` + FLOORS.map((f, i) => `<button data-f="${i}">${esc(f.label)}</button>`).join('');
+    $('floors').onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; floor = b.dataset.f; draw(); };
+    function qrSvg(text) {
+      if (!window.qrcode) return '<div class="muted" style="padding:60px 0">QR 도구를 불러오지 못했습니다(인터넷 확인)</div>';
+      const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+      return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    }
+    function draw() {
+      document.querySelectorAll('[data-f]').forEach((b) => b.classList.toggle('on', b.dataset.f === floor));
+      const list = ZONES.filter((z) => floor === 'all' || z.floor === +floor);
+      $('grid').innerHTML = list.map((z) => {
+        const url = `${base}?z=${z.id}`;
+        return `<div class="stk"><a href="${esc(url)}">
+          <div class="top">📱 찍으면 점검·소화기·대피 안내</div>
+          ${qrSvg(url)}
+          <div class="zn">${esc(z.name)}</div>
+          <div class="fl">${esc(z.floorLabel)} · ${esc(SITE_NAME)}</div>
+          <div class="eq">${zoneEquipment(z).slice(0, 4).map(esc).join(' · ')}</div>
+          <div class="id">${z.id}</div></a></div>`;
+      }).join('');
+    }
+    draw();
+  </script>
+</body>
+</html>

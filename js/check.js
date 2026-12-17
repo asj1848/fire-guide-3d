@@ -1,88 +1,95 @@
-// 주제 A · 소방시설 자체점검 체크리스트 — 점검 → 이상 항목 사진·메모 → 날짜별 기록 + 조치 목록
-// 저장은 이 기기(localStorage)에만 한다.
+// 주제 A · 소방시설 자체점검 체크리스트
+// 구역 QR(check.html?zone=Z1-05)로 들어오면: 구역·건물·점검자·날짜가 자동으로 채워지고,
+// 그 구역에 실제로 있는 설비 항목만(대상 소화기 번호·비상구까지) 자동으로 나온다.
+// 점검 → 이상 항목 사진·메모 → 날짜별 기록 + 조치 목록 + 구역별 이번 달 점검 현황. 저장은 이 기기에만.
+import { GROUPS, ITEMS, ITEM, itemsFor, REC_KEY } from './checklist.js';
+import { SITE_NAME, ZONES, zoneById, zoneFromURL, TODAY, iso } from './site.js';
+import { getMe, ensureMe, mountMeChip, onMeChange } from './me.js';
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-// 점검 항목 15개(공개된 소방시설 점검 안내를 참고해 쉬운 말로 다시 씀)
-const GROUPS = [
-  { name: '소화기', ic: '🧯', items: [
-    ['e1', '정해진 자리에 있고, 앞을 물건이 가리지 않는다', '소화기 표지 아래, 손이 바로 닿는 곳'],
-    ['e2', '압력 게이지 바늘이 초록색 칸에 있다', '빨간 칸(낮음·높음)이면 교체·충전'],
-    ['e3', '안전핀·호스·몸통에 파손·녹이 없고, 만든 지 10년이 안 됐다', '몸통 라벨의 제조 연월 확인'],
-  ] },
-  { name: '감지기·수신기', ic: '📡', items: [
-    ['d1', '천장 감지기가 떨어지거나 덮개·테이프로 가려지지 않았다', '공사 후 씌운 덮개를 벗겼는지'],
-    ['d2', '수신기(화재 표시반)의 화재·고장 표시등이 꺼져 있다', '평상시엔 "교류전원"등만 켜짐'],
-  ] },
-  { name: '발신기·경보', ic: '🔔', items: [
-    ['a1', '발신기(빨간 버튼) 앞이 비어 있고, 위치 표시등이 켜져 있다', '버튼 위 빨간 등'],
-    ['a2', '수신기 시험으로 경종(벨)이 울리는 것을 확인했다', '근무자에게 미리 알리고 시험'],
-  ] },
-  { name: '유도등', ic: '🟩', items: [
-    ['g1', '피난구 유도등(초록 사람 그림)이 모두 켜져 있다', '출입구·비상구 위'],
-    ['g2', '통로 유도등 화살표가 켜져 있고 가려지지 않았다', '복도 벽 아래쪽'],
-    ['g3', '점검 버튼(줄)을 당기면 예비 전원으로 켜진다', '정전 때 20분 이상 켜져야 함'],
-  ] },
-  { name: '스프링클러', ic: '💧', items: [
-    ['s1', '헤드 아래 60cm 안에 물건이 없고, 헤드에 페인트·파손이 없다', '천장까지 쌓은 짐 주의'],
-    ['s2', '알람밸브실 압력계가 정상 범위에 있다', '1차·2차 압력계 모두'],
-    ['s3', '제어밸브가 "열림"이고 잠금 장치가 걸려 있다', '닫혀 있으면 물이 안 나옴'],
-  ] },
-  { name: '피난·방화', ic: '🚪', items: [
-    ['p1', '비상구·계단·피난 통로에 물건이 쌓여 있지 않다', '문 앞 1m는 항상 비우기'],
-    ['p2', '방화문이 닫혀 있고, 열었다 놓으면 스스로 닫힌다', '고임목·끈으로 열어 두지 않기'],
-  ] },
-];
-const ITEMS = GROUPS.flatMap((g) => g.items.map(([id, t, h]) => ({ id, t, h, g: g.name, ic: g.ic })));
-const ITEM = Object.fromEntries(ITEMS.map((x) => [x.id, x]));
-const KEY_REC = 'fg.check.records', KEY_DRAFT = 'fg.check.draft';
+const KEY_DRAFT = 'fg.check.draft2';
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 function save(k, v) {
   try { localStorage.setItem(k, JSON.stringify(v)); return true; }
   catch { toast('저장 공간이 부족합니다. 오래된 기록이나 사진을 지워 주세요'); return false; }
 }
-const todayStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayStr = () => iso(TODAY);
 const dateKo = (s) => { const [y, m, d] = s.split('-'); return `${y}년 ${+m}월 ${+d}일`; };
 
-let records = load(KEY_REC, []);
-let draft = load(KEY_DRAFT, null) || { bld: '동양하이테크 1공장(예시)', who: '', date: todayStr(), answers: {} };
+const zone = zoneFromURL(); // QR로 들어온 구역(없으면 건물 전체 15개 항목)
+const ITEMS_NOW = itemsFor(zone);
+const dKey = zone?.id || 'all';
+let records = load(REC_KEY, []);
+const drafts = load(KEY_DRAFT, {});
+let draft = drafts[dKey] || { bld: zone ? `${SITE_NAME} · ${zone.name}` : SITE_NAME, who: '', date: todayStr(), answers: {} };
 if (!Object.values(draft.answers).some((a) => a.v)) draft.date = todayStr(); // 시작 안 한 점검은 오늘 날짜로
+const saveDraft = () => { drafts[dKey] = draft; save(KEY_DRAFT, drafts); };
+
+// ---------------- 머리 부분: 구역·점검자 자동 ----------------
+function renderHead() {
+  const me = getMe();
+  if (me) draft.who = `${me.team ? `${me.team} ` : ''}${me.name}`;
+  if (zone) {
+    draft.bld = `${SITE_NAME} · ${zone.name}`;
+    $('zoneBand').hidden = false;
+    $('zoneBand').innerHTML = `<span class="qr">QR ${zone.id}</span><span class="zn">📍 ${esc(zone.name)}</span>
+      <span>${esc(zone.floorLabel)} · ${esc(SITE_NAME)}</span><span id="meChip"></span>
+      <span class="muted">📅 ${dateKo(draft.date)}</span><a class="muted" href="zone.html?z=${zone.id}">구역 화면</a>`;
+    mountMeChip($('meChip'));
+    $('manualFields').hidden = true; $('dateField').hidden = true;
+  } else {
+    $('zonePick').hidden = false;
+    $('zoneSel').innerHTML = '<option value="">건물 전체 (15개 항목)</option>'
+      + ZONES.map((z) => `<option value="${z.id}">${esc(z.floorLabel.split(' · ')[0])} · ${esc(z.name)} (${itemsFor(z).length}개)</option>`).join('');
+    $('zoneSel').onchange = (e) => { if (e.target.value) location.href = `check.html?zone=${e.target.value}`; };
+  }
+  $('bld').value = draft.bld; $('who').value = draft.who; $('date').value = draft.date;
+}
+onMeChange(() => { renderHead(); saveDraft(); });
 
 // ---------------- 점검하기 ----------------
 function renderCheck() {
-  $('bld').value = draft.bld; $('who').value = draft.who; $('date').value = draft.date;
-  $('groups').innerHTML = GROUPS.map((g) => `
-    <div class="grp"><div class="grp-h">${g.ic} ${g.name}</div>
-      ${g.items.map(([id]) => itemHTML(id)).join('')}
-    </div>`).join('');
+  renderHead();
+  $('groups').innerHTML = GROUPS.map((g) => {
+    const its = g.items.filter((it) => ITEMS_NOW.some((x) => x.id === it.id));
+    if (!its.length) return '';
+    return `<div class="grp"><div class="grp-h">${g.ic} ${g.name}</div>${its.map((it) => itemHTML(it.id)).join('')}</div>`;
+  }).join('');
+  if (zone) {
+    const skipped = ITEMS.length - ITEMS_NOW.length;
+    if (skipped) $('groups').insertAdjacentHTML('afterbegin', `<p class="note" style="margin:0 0 12px">이 구역에 없는 설비 항목 ${skipped}개는 자동으로 뺐습니다 (설비 대장 기준).</p>`);
+  }
   renderProgress();
 }
 function itemHTML(id) {
   const it = ITEM[id], a = draft.answers[id] || {};
-  const n = ITEMS.indexOf(it) + 1;
+  const n = ITEMS_NOW.findIndex((x) => x.id === id) + 1;
+  const units = zone && it.gk === 'ext' ? zone.ext : [];
   return `<div class="item ${a.v === 'bad' ? 'bad' : a.v === 'ok' ? 'ok' : ''}" id="it-${id}">
-    <div class="q"><span class="no">${n}</span><div class="txt"><b>${esc(it.t)}</b><small>${esc(it.h)}</small></div></div>
+    <div class="q"><span class="no">${n}</span><div class="txt"><b>${esc(it.t)}</b><small>${esc(it.h)}</small>
+      ${zone ? `<br><span class="tgt">🎯 ${esc(it.target(zone))}</span>` : ''}</div></div>
     <div class="tri">
       <button data-id="${id}" data-v="ok" class="${a.v === 'ok' ? 'on' : ''}">✓ 정상</button>
       <button data-id="${id}" data-v="bad" class="${a.v === 'bad' ? 'on' : ''}">✕ 이상</button>
       <button data-id="${id}" data-v="na" class="${a.v === 'na' ? 'on' : ''}">해당 없음</button>
     </div>
     ${a.v === 'bad' ? `<div class="extra">
+      ${units.length > 1 ? `<div class="units">어느 소화기? ${units.map((u) => `<button data-unit="${id}|${u}" class="${a.units?.includes(u) ? 'on' : ''}">${u}</button>`).join('')}</div>` : ''}
       <label class="photo ${a.photo ? 'has' : ''}" style="${a.photo ? `background-image:url(${a.photo})` : ''}">📷<br>사진 찍기
         <input type="file" accept="image/*" capture="environment" data-photo="${id}"></label>
-      <textarea class="input" data-memo="${id}" placeholder="무엇이 문제인지 적어 주세요 (예: 2층 복도 소화기 게이지 빨간 칸)">${esc(a.memo || '')}</textarea>
+      <textarea class="input" data-memo="${id}" placeholder="무엇이 문제인지 적어 주세요 (예: 게이지 빨간 칸)">${esc(a.memo || '')}</textarea>
     </div>` : ''}
   </div>`;
 }
 function renderProgress() {
-  const vals = Object.values(draft.answers).filter((a) => a.v);
+  const vals = ITEMS_NOW.map((it) => draft.answers[it.id]).filter((a) => a?.v);
   const done = vals.length, bad = vals.filter((a) => a.v === 'bad').length;
-  $('progBar').style.width = `${(done / ITEMS.length) * 100}%`;
-  $('progTxt').textContent = `${done} / ${ITEMS.length} 확인`;
-  $('progBad').innerHTML = bad ? `<span class="tag red">이상 ${bad}건</span>` : done === ITEMS.length ? '<span class="tag green">모두 확인</span>' : '';
+  $('progBar').style.width = `${(done / ITEMS_NOW.length) * 100}%`;
+  $('progTxt').textContent = `${done} / ${ITEMS_NOW.length} 확인`;
+  $('progBad').innerHTML = bad ? `<span class="tag red">이상 ${bad}건</span>` : done === ITEMS_NOW.length ? '<span class="tag green">모두 확인</span>' : '';
 }
-const saveDraft = () => save(KEY_DRAFT, draft);
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -90,8 +97,14 @@ document.addEventListener('click', (e) => {
   if (b.dataset.v && b.dataset.id) {
     const id = b.dataset.id, a = draft.answers[id] || (draft.answers[id] = {});
     a.v = a.v === b.dataset.v ? undefined : b.dataset.v; // 같은 걸 다시 누르면 취소
+    if (a.v === 'bad' && zone && ITEM[id].gk === 'ext' && zone.ext.length === 1) a.units = [...zone.ext]; // 소화기가 1대면 자동 지정
     $(`it-${id}`).outerHTML = itemHTML(id);
     renderProgress(); saveDraft();
+  } else if (b.dataset.unit) {
+    const [id, u] = b.dataset.unit.split('|');
+    const a = draft.answers[id];
+    a.units = a.units?.includes(u) ? a.units.filter((x) => x !== u) : [...(a.units || []), u];
+    $(`it-${id}`).outerHTML = itemHTML(id); saveDraft();
   } else if (b.dataset.tab) showTab(b.dataset.tab);
   else if (b.dataset.fix) toggleFix(b.dataset.fix);
   else if (b.dataset.del) delRecord(b.dataset.del);
@@ -128,54 +141,74 @@ function shrink(file, max) {
   });
 }
 
-$('btnSave').onclick = () => {
-  const left = ITEMS.filter((it) => !draft.answers[it.id]?.v);
+$('btnSave').onclick = async () => {
+  const left = ITEMS_NOW.filter((it) => !draft.answers[it.id]?.v);
   if (left.length) {
     toast(`아직 ${left.length}개 항목이 남았습니다`);
     $(`it-${left[0].id}`).scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
-  const rec = { id: `R${Date.now()}`, bld: draft.bld.trim() || '건물', who: draft.who.trim(), date: draft.date || todayStr(), savedAt: Date.now(), answers: draft.answers };
+  if (zone && !getMe()) await ensureMe({ reason: '점검자를 기록하려면 이름이 필요합니다. 이 휴대폰에서 한 번만 적으면 됩니다.' });
+  renderHead();
+  const answers = Object.fromEntries(ITEMS_NOW.map((it) => [it.id, draft.answers[it.id]]));
+  const rec = {
+    id: `R${Date.now()}`, bld: (draft.bld || SITE_NAME).trim(), who: (draft.who || '').trim(), date: draft.date || todayStr(), savedAt: Date.now(),
+    zoneId: zone?.id || null, zoneName: zone?.name || null, items: ITEMS_NOW.map((it) => it.id), answers,
+  };
   const next = [rec, ...records];
-  if (!save(KEY_REC, next)) return;
+  if (!save(REC_KEY, next)) return;
   records = next;
   draft = { bld: draft.bld, who: draft.who, date: todayStr(), answers: {} };
   saveDraft();
   renderCheck(); renderAll();
-  const bad = Object.values(rec.answers).filter((a) => a.v === 'bad').length;
+  const bad = Object.values(rec.answers).filter((a) => a?.v === 'bad').length;
   toast(bad ? `저장했습니다 · 조치 필요 ${bad}건이 목록에 올라갔어요` : '저장했습니다 · 이상 없음 👍');
   showTab(bad ? 'todo' : 'log');
 };
 
-// ---------------- 기록 · 조치 목록 ----------------
+// ---------------- 기록 · 조치 목록 · 구역 현황 ----------------
 const sorted = () => [...records].sort((a, b) => (b.date.localeCompare(a.date)) || (b.savedAt - a.savedAt));
 function counts(r) {
-  const v = Object.values(r.answers);
+  const v = Object.values(r.answers).filter(Boolean);
   return { ok: v.filter((a) => a.v === 'ok').length, bad: v.filter((a) => a.v === 'bad').length, na: v.filter((a) => a.v === 'na').length };
 }
+const recItems = (r) => (r.items || ITEMS.map((x) => x.id)).map((id) => ITEM[id]).filter(Boolean);
+function renderZoneStat() {
+  const month = todayStr().slice(0, 7);
+  const list = zone ? [zone] : ZONES;
+  $('zstatTitle').textContent = zone ? `🗓 ${zone.name} 이번 달 점검` : `🗓 이번 달 구역별 점검 현황 (${ZONES.filter((z) => records.some((r) => r.zoneId === z.id && r.date.startsWith(month))).length} / ${ZONES.length} 구역 완료)`;
+  $('zstat').innerHTML = list.map((z) => {
+    const r = sorted().find((x) => x.zoneId === z.id && x.date.startsWith(month));
+    return `<a class="${r ? 'done' : 'todo'}" href="check.html?zone=${z.id}">${esc(z.name)}<small>${r ? `✓ ${+r.date.slice(8)}일 · ${esc(r.who || '')}` : '미점검 → 눌러서 점검'}</small></a>`;
+  }).join('');
+}
 function renderLogs() {
-  const list = sorted();
-  $('btnSample').hidden = list.length > 0;
+  const list = sorted().filter((r) => !zone || r.zoneId === zone.id);
+  $('btnSample').hidden = records.length > 0;
   $('logs').innerHTML = list.length ? list.map((r) => {
     const c = counts(r);
-    const bads = ITEMS.filter((it) => r.answers[it.id]?.v === 'bad');
+    const bads = recItems(r).filter((it) => r.answers[it.id]?.v === 'bad');
     return `<details class="rec">
-      <summary><span class="d">${dateKo(r.date)}</span><span class="muted">${esc(r.bld)}${r.who ? ` · ${esc(r.who)}` : ''}</span>
+      <summary><span class="d">${dateKo(r.date)}</span>${r.zoneName ? `<span class="tag accent">${esc(r.zoneName)}</span>` : ''}<span class="muted">${r.who ? esc(r.who) : esc(r.bld)}</span>
         <span style="margin-left:auto" class="row"><span class="tag green">정상 ${c.ok}</span>${c.bad ? `<span class="tag red">이상 ${c.bad}</span>` : ''}${c.na ? `<span class="tag">해당 없음 ${c.na}</span>` : ''}</span></summary>
       <div class="body">
         ${bads.length ? `<b style="font-size:14px">이상 항목</b><ul style="padding-left:18px;margin:6px 0 10px">${bads.map((it) => {
           const a = r.answers[it.id];
-          return `<li>${a.photo ? `<img class="thumb" src="${a.photo}" alt=""> ` : ''}<b>${it.ic} ${esc(it.t)}</b>${a.memo ? ` — ${esc(a.memo)}` : ''} ${a.fixedAt ? `<span class="tag green">조치 완료 ${dateKo(a.fixedAt)}</span>` : '<span class="tag red">조치 필요</span>'}</li>`;
+          return `<li>${a.photo ? `<img class="thumb" src="${a.photo}" alt=""> ` : ''}<b>${it.ic} ${esc(it.t)}</b>${a.units?.length ? ` <span class="tag">${a.units.join(', ')}</span>` : ''}${a.memo ? ` — ${esc(a.memo)}` : ''} ${a.fixedAt ? `<span class="tag green">조치 완료 ${dateKo(a.fixedAt)}</span>` : '<span class="tag red">조치 필요</span>'}</li>`;
         }).join('')}</ul>` : '<p class="muted">이상 항목 없음</p>'}
+        <p class="muted" style="margin:0 0 8px">점검 항목 ${recItems(r).length}개 · ${esc(r.bld)}</p>
         <button class="btn small" data-del="${r.id}">🗑 이 기록 지우기</button>
       </div></details>`;
   }).join('') : '<div class="empty">아직 저장된 점검 기록이 없습니다.<br>점검을 마치고 저장하거나, 예시 기록을 넣어 보세요.</div>';
 }
 function todoList() {
   const out = [];
-  for (const r of sorted()) for (const it of ITEMS) {
-    const a = r.answers[it.id];
-    if (a?.v === 'bad') out.push({ r, it, a });
+  for (const r of sorted()) {
+    if (zone && r.zoneId !== zone.id) continue;
+    for (const it of recItems(r)) {
+      const a = r.answers[it.id];
+      if (a?.v === 'bad') out.push({ r, it, a });
+    }
   }
   return out.sort((x, y) => (!!x.a.fixedAt - !!y.a.fixedAt));
 }
@@ -186,7 +219,7 @@ function renderTodos() {
   $('todos').innerHTML = list.length ? list.map(({ r, it, a }) => `
     <div class="act ${a.fixedAt ? 'done' : ''}">
       ${a.photo ? `<img class="thumb" src="${a.photo}" alt="">` : `<div class="noimg">${it.ic}</div>`}
-      <div><b>${esc(it.t)}</b><div class="muted">${dateKo(r.date)} 점검 · ${esc(r.bld)}${a.memo ? ` · ${esc(a.memo)}` : ''}</div>
+      <div><b>${esc(it.t)}</b><div class="muted">📍 ${esc(r.zoneName || r.bld)}${a.units?.length ? ` · ${a.units.join(', ')}` : ''} · ${dateKo(r.date)} ${esc(r.who || '')}${a.memo ? ` · ${esc(a.memo)}` : ''}</div>
         ${a.fixedAt ? `<span class="tag green">✓ ${dateKo(a.fixedAt)} 조치 완료</span>` : ''}</div>
       <button class="btn small ${a.fixedAt ? '' : 'primary'}" data-fix="${r.id}|${it.id}">${a.fixedAt ? '되돌리기' : '조치 완료'}</button>
     </div>`).join('') : '<div class="empty">조치가 필요한 항목이 없습니다 👍</div>';
@@ -197,31 +230,37 @@ function toggleFix(key) {
   const a = r?.answers[iid];
   if (!a) return;
   a.fixedAt = a.fixedAt ? undefined : todayStr();
-  save(KEY_REC, records); renderAll();
+  save(REC_KEY, records); renderAll();
 }
 function delRecord(id) {
   const r = records.find((x) => x.id === id);
   if (!r || !confirm(`${dateKo(r.date)} 점검 기록을 지울까요? 되돌릴 수 없습니다.`)) return;
   records = records.filter((x) => x.id !== id);
-  save(KEY_REC, records); renderAll();
+  save(REC_KEY, records); renderAll();
 }
-function renderAll() { renderLogs(); renderTodos(); }
+function renderAll() { renderZoneStat(); renderLogs(); renderTodos(); }
 function showTab(t) {
   document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   for (const k of ['check', 'log', 'todo']) $(`tab-${k}`).hidden = k !== t;
   scrollTo({ top: 0 });
 }
 
-// 시연용 예시 기록(지난달·지난주)
+// 시연용 예시 기록(지난달·지난주, 구역 QR로 점검한 것처럼)
 $('btnSample').onclick = () => {
-  const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return todayStr(d); };
-  const all = (bad) => Object.fromEntries(ITEMS.map((it) => [it.id, bad[it.id] ? { v: 'bad', memo: bad[it.id] } : { v: it.id === 's2' ? 'na' : 'ok' }]));
-  const r1 = { id: 'R1', bld: '동양하이테크 1공장(예시)', who: '시설팀 김민수', date: day(31), savedAt: 1, answers: all({ g1: '창고 비상구 위 유도등 꺼짐', p1: '출하장 셔터 앞 팔레트 적치' }) };
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); };
+  const mk = (zid, n, who, bad, units = {}) => {
+    const z = zoneById(zid), its = itemsFor(z);
+    const answers = Object.fromEntries(its.map((it) => [it.id, bad[it.id] ? { v: 'bad', memo: bad[it.id], units: units[it.id] } : { v: 'ok' }]));
+    return { id: `R-${zid}-${n}`, bld: `${SITE_NAME} · ${z.name}`, who, date: day(n), savedAt: n, zoneId: zid, zoneName: z.name, items: its.map((x) => x.id), answers };
+  };
+  const zA = zoneById('Z1-03');
+  const r1 = mk('Z1-07', 31, '시설팀 김민수', { g1: 'E5 창고 비상구 유도등 꺼짐', p1: '창고 비상구 앞 팔레트 적치' });
   r1.answers.p1.fixedAt = day(29);
-  const r2 = { id: 'R2', bld: '동양하이테크 1공장(예시)', who: '시설팀 김민수', date: day(6), savedAt: 2, answers: all({ e2: 'B라인 소화기 게이지 빨간 칸', p2: '계단 방화문 고임목으로 열려 있음', g3: '사무동 복도 유도등 예비전원 불량' }) };
-  records = [r2, r1, ...records];
-  save(KEY_REC, records); renderAll();
-  toast('예시 기록 2건을 넣었습니다');
+  const r2 = mk('Z1-03', 6, '시설팀 김민수', { e2: '게이지 빨간 칸(압력 낮음)', g2: '통로 유도등 화살표 깨짐' }, { e2: zA.ext.slice(1, 2) });
+  const r3 = mk('Z1-10', 3, '안전팀 박지현', { p2: '방화문 고임목으로 열려 있음' });
+  records = [r3, r2, r1, ...records];
+  save(REC_KEY, records); renderAll();
+  toast('예시 기록 3건을 넣었습니다');
 };
 
 function toast(msg) {
@@ -230,3 +269,4 @@ function toast(msg) {
 }
 
 renderCheck(); renderAll();
+if (zone) ensureMe(); // QR로 처음 들어온 휴대폰이면 작업자 등록

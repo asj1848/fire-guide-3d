@@ -27,6 +27,10 @@
     .tile.main h2 { font-size: 21px; }
     .tile.pick { border: 2px solid var(--accent); }
     @media (max-width: 640px) { .tiles { grid-template-columns: 1fr; } .tile { min-height: 0; } }
+    .qrbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 14px; padding: 16px 18px; border-radius: 16px; background: #fff; border: 2px solid var(--navy); }
+    .qrbar .t { flex: 1; min-width: 240px; }
+    .qrbar b { font-size: 17px; }
+    .qrbar p { margin: 4px 0 0; color: var(--ink2); font-size: 13.5px; }
     .foot { margin: 22px 0 8px; text-align: center; color: var(--mute); font-size: 12.5px; }
   </style>
 </head>
@@ -40,6 +44,11 @@
   </header>
   <main class="wrap">
     <div class="tiles" id="tiles"></div>
+    <div class="qrbar">
+      <div class="t"><b>📱 현장 구역 QR</b><p>구역마다 QR을 붙이면, 찍는 순간 그 구역·작업자·날짜가 자동으로 들어가고 그 구역 설비만 점검(A)·소화기(B)·대피 경로(C)·견적(D)으로 이어집니다.</p></div>
+      <a class="btn primary" href="zone.html" style="background:var(--navy);border-color:var(--navy)">찍은 것처럼 보기</a>
+      <a class="btn" href="qr.html">🖨 QR 스티커 인쇄</a>
+    </div>
     <p class="foot">2026 광주 전남 AIDX 해커톤 · 모든 화면의 숫자와 목록은 시연용 예시 데이터입니다.</p>
   </main>
   <script>
