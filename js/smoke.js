@@ -8,7 +8,7 @@
 //  2) 열린 비상구·셔터 쪽으로 공기가 빠져나가므로 연기도 그쪽으로 끌려간다(통풍).
 //  3) 바깥 벽은 연기를 막고, 안쪽 벽(높이 3.4m)은 연기가 넘어가긴 하지만 느려진다. 설비는 천장 아래라 무시.
 // 위 속도로 칸마다 "연기가 도착하는 시각"을 다익스트라로 구한다.
-import { zoneAt } from './layout.js';
+import { zoneAt } from './layout.js?v=385f9b1a';
 
 export const SMOKE_CELL = 1; // 1m 격자
 export const SMOKE_TIMES = [30, 60, 120]; // 예측 시점(초)

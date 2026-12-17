@@ -1,7 +1,7 @@
 // 주제 D · 소화설비 견적 도우미 화면
-import { USES, PYEONG, estimate, fmtArea, won } from './quote-rules.js';
-import { initAI } from './quote-ai.js';
-import { zoneFromURL, siteSummary, SITE_NAME } from './site.js';
+import { USES, PYEONG, estimate, fmtArea, won } from './quote-rules.js?v=385f9b1a';
+import { initAI } from './quote-ai.js?v=385f9b1a';
+import { zoneFromURL, siteSummary, SITE_NAME } from './site.js?v=385f9b1a';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

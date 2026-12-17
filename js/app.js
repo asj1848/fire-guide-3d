@@ -1,17 +1,17 @@
 // 관제 화면: 도면 인식 → 3D 생성 → 감지기·QR 배치 → 안전 점검 → [화재 감지 → AI 판단 → 직원 앱 알림 → 위치별 AI 대피 안내]
 import * as THREE from 'three';
-import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js';
-import { computeField, findRoute, assemblyFor, inspectMetrics, WALK_MPS } from './route.js';
-import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js';
-import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js';
-import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js';
-import { callAI, onAILog, reasonKo, shrinkImage, setServerless } from './ai.js';
-import { createViewer } from './viewer.js';
-import { buildFactory } from './factory3d.js';
-import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js';
-import { drawPlan } from './plan2d.js';
-import { qrCanvas } from './textures.js';
-import { zoneById } from './site.js';
+import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=385f9b1a';
+import { computeField, findRoute, assemblyFor, inspectMetrics, WALK_MPS } from './route.js?v=385f9b1a';
+import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=385f9b1a';
+import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=385f9b1a';
+import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=385f9b1a';
+import { callAI, onAILog, reasonKo, shrinkImage, setServerless } from './ai.js?v=385f9b1a';
+import { createViewer } from './viewer.js?v=385f9b1a';
+import { buildFactory } from './factory3d.js?v=385f9b1a';
+import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=385f9b1a';
+import { drawPlan } from './plan2d.js?v=385f9b1a';
+import { qrCanvas } from './textures.js?v=385f9b1a';
+import { zoneById } from './site.js?v=385f9b1a';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
