@@ -92,7 +92,10 @@ export function createViewer(container, { quality = 'auto' } = {}) {
   }
   // 따라가기(작업자 뒤)
   let follow = null;
-  function setFollow(obj, mode = 'third') { follow = obj ? { obj, mode } : null; controls.enabled = !obj; }
+  function setFollow(obj, mode = 'third') { follow = obj ? { obj, mode } : null; controls.enabled = !obj && !director; }
+  // 연출(시연): 매 프레임 카메라를 직접 움직이는 함수. 켜져 있는 동안 마우스 조작·flyTo·따라가기는 쉰다
+  let director = null;
+  function setDirector(fn) { director = fn; fly = null; controls.enabled = !fn && !follow; }
 
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -130,14 +133,15 @@ export function createViewer(container, { quality = 'auto' } = {}) {
       api.fps = Math.round(fps);
     }
     const t = clock.elapsedTime;
-    if (fly) {
+    if (fly && !director) {
       fly.k = Math.min(1, fly.k + dt / fly.sec);
       const e = fly.k < 0.5 ? 4 * fly.k ** 3 : 1 - (-2 * fly.k + 2) ** 3 / 2;
       camera.position.lerpVectors(fly.p0, fly.p1, e);
       controls.target.lerpVectors(fly.t0, fly.t1, e);
       if (fly.k >= 1) fly = null;
     }
-    if (follow) {
+    if (director) director(dt, t);
+    else if (follow) {
       const o = follow.obj.mesh || follow.obj;
       const p = new THREE.Vector3();
       o.getWorldPosition(p);
@@ -162,11 +166,12 @@ export function createViewer(container, { quality = 'auto' } = {}) {
 
   const api = {
     quality, fps: 0,
-    renderer, scene, camera, controls, flyTo, setFollow, floorAt, pick,
+    renderer, scene, camera, controls, flyTo, setFollow, setDirector, floorAt, pick,
     onFrame(fn) { hooks.push(fn); },
     setAlarm(on) { alarmOn = on; },
     setBloom(v) { if (bloom) bloom.strength = v; },
     get following() { return follow; },
+    get directing() { return !!director; },
   };
   return api;
 }

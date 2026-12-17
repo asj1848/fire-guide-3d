@@ -1,17 +1,18 @@
 // 관제 화면: 도면 인식 → 3D 생성 → 감지기·QR 배치 → 안전 점검 → [화재 감지 → AI 판단 → 직원 앱 알림 → 위치별 AI 대피 안내]
 import * as THREE from 'three';
-import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=34e3a6a2';
-import { computeField, findRoute, assemblyFor, outdoorPath, inspectMetrics, WALK_MPS } from './route.js?v=34e3a6a2';
-import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=34e3a6a2';
-import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=34e3a6a2';
-import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=34e3a6a2';
-import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=34e3a6a2';
-import { createViewer } from './viewer.js?v=34e3a6a2';
-import { buildFactory } from './factory3d.js?v=34e3a6a2';
-import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=34e3a6a2';
-import { drawPlan } from './plan2d.js?v=34e3a6a2';
-import { qrCanvas } from './textures.js?v=34e3a6a2';
-import { zoneById, zoneQR } from './site.js?v=34e3a6a2';
+import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=b4607783';
+import { computeField, findRoute, assemblyFor, outdoorPath, inspectMetrics, lineFree, WALK_MPS } from './route.js?v=b4607783';
+import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=b4607783';
+import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=b4607783';
+import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=b4607783';
+import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=b4607783';
+import { createViewer } from './viewer.js?v=b4607783';
+import { buildFactory } from './factory3d.js?v=b4607783';
+import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=b4607783';
+import { drawPlan } from './plan2d.js?v=b4607783';
+import { qrCanvas } from './textures.js?v=b4607783';
+import { zoneById, zoneQR } from './site.js?v=b4607783';
+import { createPOV } from './pov.js?v=b4607783';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,6 +28,7 @@ const S = {
   cutaway: true, showAll: false, aiOn: false, base: location.origin, drill: null, evac: null, announce: null, metrics: null, users: [],
 };
 const viewer = createViewer($('stage'), { quality: new URLSearchParams(location.search).get('q') || 'auto' });
+const pov = createPOV({ viewer, getS: () => S, qrUrl: (id) => `${S.base}/phone.html?loc=${id}` });
 
 // ---------------- 공통 UI ----------------
 function toast(msg, ms = 3200) {
@@ -107,6 +109,7 @@ async function loadLayout(layout, { source = '', fly = false } = {}) {
   S.fireFX = new FireFX(f.root, layout.height);
   S.routeFX = new RouteFX(f.root);
   S.walkers = new Walkers(f.root);
+  S.me = new Walkers(f.root); // 1인칭 시연의 '나'(대피 인원 수에는 안 셈)
   S.sensorFX = new SensorFX(f.root, layout.sensors, layout.height);
   S.pointFX = new FirePointFX(f.root);
   S.userFX = new UserFX(f.root);
@@ -426,31 +429,136 @@ function flyToPoint(x, z, dist = 18) {
 }
 function view(kind) {
   const M = Math.max(W0(), D0());
+  if (kind !== 'first' && pov.shown) pov.stop();
   if (kind === 'overview') { viewer.setFollow(null); viewer.flyTo([W0() * 0.42, M * 0.78, D0() * 1.25], [0, 0, 2]); }
   if (kind === 'top') { viewer.setFollow(null); viewer.flyTo([0, M * 1.25, 0.01], [0, 0, 0]); }
-  if (kind === 'follow' || kind === 'first') {
+  if (kind === 'follow') {
     let w = S.walkers.list.find((x) => !x.done && x.delay <= 0) || S.walkers.list[0];
     if (!w) { walkRoute(); w = S.walkers.list[0]; }
-    if (w) viewer.setFollow(w, kind === 'first' ? 'first' : 'third');
+    if (w) viewer.setFollow(w, 'third');
   }
+  if (kind === 'first') npcPOV();
+}
+
+// ---------------- 1인칭(작업자 시점): QR 찍기 → 휴대폰 안내 보며 이동 → 밖에서 3인칭으로 물러남 ----------------
+let povPick = -1;
+/** NPC 시점. 누를 때마다 다음 작업자(아직 건물 안에 있는 사람 우선) */
+function npcPOV() {
+  if (pov.demo) return;
+  let list = S.walkers.list;
+  if (!list.length) { walkRoute({ follow: false }); list = S.walkers.list; }
+  if (!list.length) return;
+  const order = list.map((w, k) => k).filter((k) => ['wait', 'pre', 'scan'].includes(S.walkers.state(list[k])));
+  const pool = order.length ? order : list.map((w, k) => k).filter((k) => S.walkers.state(list[k]) !== 'done');
+  if (!pool.length) { toast('모두 집결지에 도착했습니다'); return; }
+  povPick = pool.find((k) => k > povPick) ?? pool[0];
+  const w = list[povPick];
+  const name = list.length > 1 ? `작업자 ${povPick + 1}` : '작업자';
+  // 바닥 화살표도 이 직원의 길로(끝나면 원래 출발 위치 길로)
+  const r = w.info?.route;
+  if (r) S.routeFX.setRoute(r, w.info.asm && { ...w.info.asm, path: outdoorPath(S.layout, r.exit, w.info.asm) }, w.path[0]);
+  pov.start(w, S.walkers, { label: `👷 ${name}${w.info?.zone ? `(${w.info.zone})` : ''}`, onNext: npcPOV, onStop: () => { povPick = -1; recompute(); } });
+  document.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('on', x.dataset.view === 'first'));
+}
+
+// ---------------- 🎬 1인칭 QR 대피 시연 ----------------
+// 화재 → 감지 → 휴대폰 알림 → 내가 QR 안내판을 찍음 → 휴대폰 안내를 보며 비상구로 → 밖에서 3인칭으로 물러나며 집결지로
+let demoRun = 0;
+function pickDemoFire(q) {
+  const farFromExits = (o) => S.layout.exits.every((e) => Math.hypot(e.x - o.x, e.z - o.z) > 9);
+  const c = S.layout.objects.filter((o) => CAUSE[o.type] && farFromExits(o))
+    .map((o) => ({ o, d: Math.hypot(o.x - q.x, o.z - q.z) })).filter((x) => x.d > 9 && x.d < 24)
+    .sort((a, b) => Math.abs(a.d - 14) - Math.abs(b.d - 14));
+  return (c[0] || { o: S.layout.objects.find((o) => CAUSE[o.type]) }).o;
+}
+async function runPOVDemo() {
+  if (pov.shown) { pov.stop(); return; }
+  const run = ++demoRun;
+  const cleanup = () => { if (run === demoRun) demoRun++; S.me.clear(); S.demoQR = null; $('btnPOV').classList.remove('on'); };
+  const alive = () => run === demoRun && pov.shown;
+  const q = S.layout.qr.find((x) => x.id === S.start?.qr) || S.layout.qr.find((x) => x.id === 'Q7') || S.layout.qr[0];
+  S.me.clear();
+  S.demoQR = q;
+  $('btnPOV').classList.add('on');
+  pov.caption('①', `시연: ${q.zone}에서 일하던 중 불이 납니다`, { onStop: cleanup });
+  selectQR(q.id);
+  if (!S.alert || S.alert.cleared) {
+    if (!S.trueFires.length) {
+      const ob = pickDemoFire(q);
+      prepareChecks();
+      S.spread = { rate: 0.06, max: 6 };
+      addTrueFire(ob.x, Math.min(D0() - 0.5, ob.z + ob.d / 2 + 0.3), 1.5, CAUSE[ob.type]);
+    }
+    const f = S.trueFires[0];
+    pov.caption('①', `${f.zone}에서 불이 났습니다 — 천장 감지기가 연기와 열을 감지하는 중…`);
+    flyToPoint(f.x, f.z, 24);
+    for (let k = 0; k < 250 && alive() && !(S.alert && !S.alert.cleared); k++) await sleep(100); // 최대 25초
+    if (!alive()) return;
+  }
+  pov.caption('②', 'AI가 화재로 판단 → 모든 직원 휴대폰에 화재 알림을 보냅니다');
+  await sleep(1800);
+  if (!alive()) return;
+  // 나: QR 안내판 몇 걸음 앞에서 출발해 안내판 앞에 서서 찍는다
+  const sp = standPoint(q, null) || [q.x, q.z];
+  let st = [q.x + (sp[0] - q.x) * 2.6, q.z + (sp[1] - q.z) * 2.6];
+  if (!lineFree(S.grid, S.field.hz, st, sp, 1)) st = sp;
+  const p = planWalk(st[0], st[1], { qr: q, scanSec: 4.5 });
+  if (!p) { toast('대피 경로를 찾지 못했습니다'); pov.stop(); return; }
+  const w = S.me.add(p.path, { speed: 1.35, outSpeed: 2.6, delay: 2.2, color: '#3fa9ff', scan: p.scan, exitIdx: p.exitIdx, info: p.info });
+  pov.start(w, S.me, { demo: true, onStop: cleanup });
 }
 
 // ---------------- 가상 직원 대피 ----------------
-function walkRoute() {
-  if (!S.route?.ok) { toast('먼저 출발 위치를 고르세요'); return; }
-  S.walkers.clear();
-  const asm = assemblyFor(S.layout, S.route.exit);
-  S.walkers.add([...S.route.points, ...outdoorPath(S.layout, S.route.exit, asm).slice(1)], { speed: 1.5, color: '#3fa9ff' });
-  viewer.setFollow(S.walkers.list[0], 'third');
+const NO_HZ = { fire: [], smoke: [] };
+/** QR 안내판 앞 서는 자리(안내판 양면 중 from 쪽), 비어 있는 칸으로 */
+function standPoint(q, from, side = 0) {
+  let nx = W0() / 2 - q.x, nz = D0() / 2 - q.z;
+  const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+  const sgn = from && ((from[0] - q.x) * nx + (from[1] - q.z) * nz) < 0 ? -1 : 1;
+  const x = q.x + nx * 1.3 * sgn - nz * side, z = q.z + nz * 1.3 * sgn + nx * side;
+  const hz = S.field?.hz || NO_HZ;
+  return lineFree(S.grid, NO_HZ, [q.x, q.z], [x, z], 1) && !hz.fire[Math.floor(z / S.grid.cell) * S.grid.cols + Math.floor(x / S.grid.cell)] ? [x, z] : null;
 }
-function evacPath(x, z) {
-  const r = findRoute(S.grid, S.layout, S.field, x, z);
+/** 걸어서 바로 갈 수 있는(벽이 가리지 않는) 가장 가까운 QR 안내판 */
+function visibleQR(x, z, maxD = 14) {
+  const hz = S.field?.hz || NO_HZ;
+  for (const q of [...S.layout.qr].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))) {
+    if (Math.hypot(q.x - x, q.z - z) > maxD) break;
+    const sp = standPoint(q, [x, z]);
+    if (sp && lineFree(S.grid, hz, [x, z], sp, 1)) return q;
+  }
+  return null;
+}
+/**
+ * 한 사람의 대피 계획: (QR 안내판 앞으로 가서) QR을 찍고 → 비상구 → 밖으로 돌아 집결지.
+ * opt: {qr: 찍을 안내판(없으면 가까운 것), scanSec, jitter(집결지·안내판 앞에서 겹치지 않게), noScan}
+ */
+function planWalk(x, z, { qr, scanSec = 2, jitter = 0, noScan = false } = {}) {
+  let q = noScan ? null : qr || visibleQR(x, z);
+  let sp = q ? standPoint(q, [x, z], jitter ? (Math.random() - 0.5) * jitter : 0) || standPoint(q, [x, z]) : null;
+  if (!sp) { sp = [x, z]; if (!qr) q = null; }
+  const r = findRoute(S.grid, S.layout, S.field, sp[0], sp[1]);
   if (!r.ok) return null;
   const asm = assemblyFor(S.layout, r.exit);
-  const j = () => (Math.random() - 0.5) * 3;
   const out = outdoorPath(S.layout, r.exit, asm).slice(1);
-  out[out.length - 1] = [asm.x + j(), asm.z + j()]; // 집결지에서 한 점에 겹치지 않게
-  return [[x, z], ...r.points.slice(1), ...out];
+  if (jitter) { const j = () => (Math.random() - 0.5) * 3; out[out.length - 1] = [asm.x + j(), asm.z + j()]; } // 집결지에서 한 점에 겹치지 않게
+  const pre = Math.hypot(sp[0] - x, sp[1] - z) > 0.3 ? [[x, z]] : [];
+  const path = [...pre, sp, ...r.points.slice(1), ...out];
+  return {
+    path, exitIdx: pre.length + r.points.length - 1,
+    scan: noScan ? null : { at: pre.length ? Math.hypot(sp[0] - x, sp[1] - z) : 0, sec: scanSec, face: q ? [q.x, q.z] : null },
+    info: { route: r, asm, qr: q, zone: zoneAt(S.layout, sp[0], sp[1]), guide: ruleGuide(r, 'ko', asm.name) },
+  };
+}
+/** 따라 걷기: 출발 위치(QR)에서 QR을 찍고 걷는 작업자 하나 */
+function walkRoute({ follow = true } = {}) {
+  if (!S.start || !S.route?.ok) { toast('먼저 출발 위치를 고르세요'); return; }
+  S.walkers.clear();
+  const q = S.layout.qr.find((x) => x.id === S.start.qr);
+  const p = planWalk(S.start.x, S.start.z, { qr: q, scanSec: 2.5 });
+  if (!p) return;
+  S.walkers.add(p.path, { speed: 1.5, color: '#3fa9ff', scan: p.scan, exitIdx: p.exitIdx, info: p.info });
+  if (follow) viewer.setFollow(S.walkers.list[0], 'third');
 }
 function startEvac() {
   stopEvac();
@@ -461,9 +569,10 @@ function startEvac() {
   let n = 0;
   for (const [x, z] of spots) {
     if (S.fires.some((f) => Math.hypot(f.x - x, f.z - z) < f.r)) continue;
-    const p = evacPath(x, z);
+    if (S.demoQR && Math.hypot(S.demoQR.x - x, S.demoQR.z - z) < 3.5) continue; // 시연의 '나' 자리는 비워 둔다
+    const p = planWalk(x, z, { scanSec: 1.5 + Math.random() * 1.5, jitter: 1.4 });
     if (!p) continue;
-    S.walkers.add(p, { speed: 1.25, delay: 1 + Math.random() * 2, color: colors[n % colors.length] });
+    S.walkers.add(p.path, { speed: 1.25, delay: 1 + Math.random() * 2, color: colors[n % colors.length], scan: p.scan, exitIdx: p.exitIdx, info: p.info });
     n++;
   }
   S.evac = { t: 0, total: n, done: false };
@@ -471,15 +580,22 @@ function startEvac() {
   $('btnEvac').classList.add('on');
 }
 function stopEvac() { S.evac = null; $('evacHud').hidden = true; $('btnEvac')?.classList.remove('on'); }
+/** 불이 바뀌면 건물 안에 있는 사람의 길을 다시 계산(QR을 아직 안 찍었으면 같은 안내판에서 찍는다) */
 function rerouteWalkers() {
-  for (const w of S.walkers.list) {
-    if (w.done) continue;
-    const p = w.mesh.position;
-    if (p.x < 0 || p.z < 0 || p.x > W0() || p.z > D0()) continue;
-    const np = evacPath(p.x, p.z);
-    if (!np) continue;
-    w.path = np; w.s = 0; w.lens = []; w.total = 0;
-    for (let i = 1; i < np.length; i++) { const l = Math.hypot(np[i][0] - np[i - 1][0], np[i][1] - np[i - 1][1]); w.lens.push(l); w.total += l; }
+  for (const set of [S.walkers, S.me]) {
+    for (const w of set?.list || []) {
+      if (w.done) continue;
+      const st = set.state(w);
+      if (st === 'out') continue;
+      const p = w.mesh.position;
+      if (p.x < 0 || p.z < 0 || p.x > W0() || p.z > D0()) continue;
+      const scanning = w.scan && !w.scan.done;
+      const np = planWalk(p.x, p.z, { qr: st === 'pre' ? w.info?.qr : null, noScan: !scanning || st === 'scan', jitter: set === S.walkers ? 1.4 : 0 });
+      if (!np) continue;
+      set.setPath(w, np.path, np.exitIdx);
+      if (scanning) { if (st === 'scan') w.scan.at = 0; else if (np.scan) w.scan.at = np.scan.at; }
+      w.info = { ...np.info, qr: w.info?.qr ?? np.info.qr, zone: w.info?.zone ?? np.info.zone };
+    }
   }
 }
 
@@ -502,7 +618,8 @@ function removeFireNear(x, z) {
 }
 function resetIncident() {
   S.trueFires = []; S.fires = []; S.faults = []; S.spread = null; S.alert = null; S.verdict = null; S.drill = null; S.announce = null;
-  stopEvac(); S.walkers?.clear(); S.fireFX?.setFires([]); S.pointFX?.set([]); S.smoke = null; S.smokeFX?.set(null);
+  if (pov.shown) pov.stop();
+  stopEvac(); S.walkers?.clear(); S.me?.clear(); S.fireFX?.setFires([]); S.pointFX?.set([]); S.smoke = null; S.smokeFX?.set(null);
   if ($('smokeCard')) $('smokeCard').hidden = true;
   S.factory?.setAlarm(false); viewer.setAlarm(false); sirenUpdate();
   $('alertBanner').hidden = true; $('announce').hidden = true; $('checks').innerHTML = '';
@@ -656,7 +773,8 @@ $('btnPhone').onclick = () => {
 };
 $('btnApp').onclick = () => showQR(`${S.base}/phone.html`, '직원 안전 앱', '여러 대가 동시에 접속할 수 있습니다. 화재가 감지되면 모든 휴대폰에 알림이 갑니다.');
 $('modalClose').onclick = () => { $('modal').hidden = true; };
-$('btnEvac').onclick = () => { if (S.evac) { stopEvac(); S.walkers.clear(); viewer.setFollow(null); } else startEvac(); };
+$('btnEvac').onclick = () => { if (S.evac) { if (pov.active && !pov.demo) pov.stop(); stopEvac(); S.walkers.clear(); viewer.setFollow(null); } else startEvac(); };
+$('btnPOV').onclick = () => runPOVDemo();
 $('btnCut').onclick = () => { S.cutaway = !S.cutaway; $('btnCut').classList.toggle('on', S.cutaway); };
 // 패널 접기/펴기 — 좁은 화면에서는 왼쪽(AI 단계)을 접은 채로 시작
 function setFold(id, folded) {
@@ -679,6 +797,7 @@ cv.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
 cv.addEventListener('pointerup', (e) => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   down = null;
+  if (pov.shown) { if (pov.active && !pov.demo) pov.stop(); return; } // 시점 보기 중에는 클릭으로 위치를 바꾸지 않는다
   if (viewer.following) viewer.setFollow(null);
   if (S.mode === 'select') {
     const hit = viewer.pick(e.clientX, e.clientY, S.factory.qrBoards.map((q) => q.group));
@@ -709,6 +828,7 @@ viewer.onFrame((dt, t) => {
   S.userFX.update(dt);
   S.smokeFX.update(dt, t);
   S.walkers.update(dt);
+  S.me?.update(dt);
   if (S.evac) {
     if (!S.evac.done) S.evac.t += dt;
     const n = S.walkers.arrived;

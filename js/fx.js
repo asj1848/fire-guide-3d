@@ -1,7 +1,7 @@
 // 효과: 불·연기(Three.js Points 입자), 대피 경로 리본(흐르는 화살표), 비상구 빛기둥, 걷는 작업자
 import * as THREE from 'three';
-import * as TX from './textures.js?v=34e3a6a2';
-import { worker } from './models.js?v=34e3a6a2';
+import * as TX from './textures.js?v=b4607783';
+import { worker } from './models.js?v=b4607783';
 
 // ---------------- 불 + 연기 ----------------
 export class FireFX {
@@ -272,18 +272,38 @@ export class Walkers {
     for (const w of this.list) this.root.remove(w.mesh);
     this.list = [];
   }
-  /** path: [[x,z]...] (실내 경로 + 집결지까지) */
-  add(path, { speed = 1.3, delay = 0, color, onArrive, id } = {}) {
+  /**
+   * path: [[x,z]...] (실내 경로 + 집결지까지)
+   * scan: {at, sec, face:[x,z]} — 경로 at(m) 지점에서 sec초 동안 휴대폰을 들어 QR을 찍는다(face 쪽을 봄)
+   * exitIdx: path에서 비상구 점의 번호(건물 밖으로 나가는 순간을 알려고), info: 안내 화면용 정보
+   */
+  add(path, { speed = 1.3, outSpeed, delay = 0, color, onArrive, id, scan, exitIdx, info } = {}) {
     const mesh = worker(color);
     mesh.position.set(path[0][0], 0, path[0][1]);
     mesh.scale.setScalar(1.05);
     this.root.add(mesh);
-    const lens = [];
-    let total = 0;
-    for (let i = 1; i < path.length; i++) { const l = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); lens.push(l); total += l; }
-    const w = { mesh, path, lens, total, s: 0, speed: speed * (0.9 + Math.random() * 0.2), delay, done: false, onArrive, id, heading: 0, phase: Math.random() * 6 };
+    const k = 0.9 + Math.random() * 0.2;
+    const w = { mesh, s: 0, speed: speed * k, outSpeed: outSpeed ? outSpeed * k : 0, delay, done: false, onArrive, id, heading: 0, phase: Math.random() * 6, info,
+      scan: scan ? { at: scan.at || 0, sec: scan.sec, face: scan.face || null, t: 0, done: false } : null };
+    this.setPath(w, path, exitIdx);
+    w.s = 0;
+    if (path.length > 1) w.heading = Math.atan2(-(path[1][1] - path[0][1]), path[1][0] - path[0][0]);
     this.list.push(w);
     return w;
+  }
+  /** 경로 바꾸기(화재가 바뀌어 다시 계산할 때) — 지금 자리에서 새로 출발 */
+  setPath(w, path, exitIdx) {
+    w.path = path; w.lens = []; w.total = 0; w.s = 0;
+    for (let i = 1; i < path.length; i++) { const l = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); w.lens.push(l); w.total += l; }
+    w.exitS = w.total;
+    if (exitIdx != null) { w.exitS = 0; for (let i = 0; i < exitIdx && i < w.lens.length; i++) w.exitS += w.lens[i]; }
+  }
+  /** wait(출발 전) · pre(QR로 가는 중) · scan(QR 찍는 중) · walk(건물 안) · out(건물 밖) · done(집결지) */
+  state(w) {
+    if (w.done) return 'done';
+    if (w.delay > 0) return 'wait';
+    if (w.scan && !w.scan.done) return w.s >= w.scan.at ? 'scan' : 'pre';
+    return w.s >= w.exitS - 0.2 ? 'out' : 'walk';
   }
   posAt(w, s) {
     let acc = 0;
@@ -304,9 +324,31 @@ export class Walkers {
       if (w.delay > 0) { w.delay -= dt; continue; }
       if (w.done) {
         ud.legL.rotation.z = ud.legR.rotation.z = ud.armL.rotation.z = ud.armR.rotation.z = 0;
+        ud.phone.visible = false;
         continue;
       }
-      w.s += dt * w.speed;
+      // QR 찍기: 멈춰 서서 휴대폰을 들고 안내판 쪽을 본다
+      const sc = w.scan;
+      if (sc && !sc.done && w.s >= sc.at) {
+        w.s = sc.at;
+        const p = this.posAt(w, w.s);
+        w.mesh.position.set(p.x, 0, p.z);
+        if (sc.face) {
+          let d = Math.atan2(-(sc.face[1] - p.z), sc.face[0] - p.x) - w.heading;
+          while (d > Math.PI) d -= Math.PI * 2;
+          while (d < -Math.PI) d += Math.PI * 2;
+          w.heading += d * Math.min(1, dt * 6);
+          w.mesh.rotation.y = w.heading;
+        }
+        sc.t += dt;
+        const up = Math.min(1, sc.t * 3);
+        ud.legL.rotation.z = ud.legR.rotation.z = 0;
+        ud.armR.rotation.z = 1.35 * up; ud.armL.rotation.z = 0.25 * up;
+        ud.phone.rotation.z = -ud.armR.rotation.z; ud.phone.visible = true;
+        if (sc.t >= sc.sec) sc.done = true;
+        continue;
+      }
+      w.s += dt * (w.outSpeed && w.s >= w.exitS ? w.outSpeed : w.speed);
       if (w.s >= w.total) { w.s = w.total; w.done = true; w.onArrive?.(w); }
       const p = this.posAt(w, w.s);
       w.mesh.position.set(p.x, 0, p.z);
@@ -319,7 +361,12 @@ export class Walkers {
       w.phase += dt * w.speed * 5;
       const sw = Math.sin(w.phase) * 0.6;
       ud.legL.rotation.z = sw; ud.legR.rotation.z = -sw;
-      ud.armL.rotation.z = -sw * 0.8; ud.armR.rotation.z = sw * 0.8;
+      ud.armL.rotation.z = -sw * 0.8;
+      // QR을 찍은 뒤 건물 안에서는 휴대폰 안내를 보며 걷는다(오른손에 휴대폰)
+      const look = sc?.done && w.s < w.exitS;
+      ud.phone.visible = look;
+      ud.armR.rotation.z = look ? 0.85 : sw * 0.8;
+      if (look) ud.phone.rotation.z = -1.35;
     }
   }
   get arrived() { return this.list.filter((w) => w.done).length; }

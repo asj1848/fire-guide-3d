@@ -1,7 +1,7 @@
 // 공장 설비 3D 모델(직접 만든 단순 도형 조합). 각 함수는 바닥 중심이 원점인 Group을 돌려준다.
 // 길이 방향은 x(L), 폭은 z(D). 배치도에서 d > w면 factory3d가 90° 돌린다.
 import * as THREE from 'three';
-import * as TX from './textures.js?v=34e3a6a2';
+import * as TX from './textures.js?v=b4607783';
 
 const M = {};
 function mat(key, make) { return M[key] || (M[key] = make()); }
@@ -460,6 +460,11 @@ export function worker(vestColor = '#ff7a1a') {
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), MAT.yellow());
   helmet.position.y = 1.68; helmet.castShadow = true; g.add(helmet);
   box(g, 0.06, 0.02, 0.3, MAT.yellow(), 0.15, 1.69, 0, false);
-  g.userData = { legL, legR, armL, armR };
+  // 오른손 휴대폰(QR 찍을 때·안내 볼 때만 보임). 팔을 들어도 휴대폰은 세워 들도록 팔 회전의 반대로 돌린다
+  const phone = new THREE.Group(); phone.position.set(0.04, -0.6, 0); phone.visible = false; armR.add(phone);
+  box(phone, 0.016, 0.16, 0.08, MAT.black(), 0, 0, 0, false);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.14), new THREE.MeshBasicMaterial({ color: '#7fe3ff', toneMapped: false }));
+  scr.position.x = -0.009; scr.rotation.y = -Math.PI / 2; phone.add(scr);
+  g.userData = { legL, legR, armL, armR, phone };
   return g;
 }

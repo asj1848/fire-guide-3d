@@ -224,3 +224,66 @@ button { font-family: inherit; }
 .home-btn:hover { background: rgba(255,255,255,.16); }
 .langs button { white-space: nowrap; }
 @media (max-width: 1100px) { .langs button { font-size: 10.5px; padding: 3px 5px; } }
+
+/* ---------- 1인칭 시점(QR 찍기 → 휴대폰 안내) ---------- */
+.tool.demo { background: linear-gradient(135deg, rgba(168,85,247,.28), rgba(63,169,255,.22)); border-color: rgba(168,85,247,.55); }
+.tool.demo.on { background: linear-gradient(135deg, rgba(168,85,247,.6), rgba(63,169,255,.45)); color: #fff; }
+body.pov-on .panel, body.pov-on .alert-banner, body.pov-on .smoke-card { display: none !important; }
+body.pov-on .evac-hud { left: 12px; transform: none; top: 82px; }
+.pov-cap { position: fixed; top: 82px; left: 50%; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 10px; max-width: min(760px, calc(100vw - 330px)); padding: 10px 12px 10px 14px; border-radius: 14px; background: rgba(10,14,20,.88); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 15px; font-weight: 700; }
+.pov-cap .pc-step { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, #a855f7, #3fa9ff); font-size: 15px; }
+.pov-cap .pc-text { line-height: 1.35; }
+.pov-cap button { flex: none; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--text); border-radius: 9px; padding: 6px 10px; font-weight: 700; cursor: pointer; }
+.pov-cap button:hover { background: rgba(255,255,255,.16); }
+.pov-phone { position: fixed; right: 22px; bottom: 82px; z-index: 8; width: 262px; height: min(500px, calc(100vh - 200px)); padding: 10px; border-radius: 34px; background: #0a0d12; border: 2px solid #3a4452; box-shadow: 0 18px 50px rgba(0,0,0,.6), inset 0 0 0 2px #1b222c; display: flex; flex-direction: column; animation: ppUp .5s ease-out; }
+@keyframes ppUp { from { transform: translateY(40px) rotate(4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.pp-bar { display: flex; justify-content: space-between; padding: 2px 14px 6px; font-size: 11px; font-weight: 800; color: #cfd8e3; }
+.pp-screen { flex: 1; overflow: hidden; border-radius: 24px; background: #f4f7fa; color: #0f1720; display: flex; flex-direction: column; gap: 8px; padding: 12px; font-size: 13px; position: relative; }
+.pp-screen.s-push, .pp-screen.s-scan { padding: 0; }
+/* 잠금 화면 알림 */
+.pp-lock { flex: 1; background: radial-gradient(circle at 30% 20%, #3b2a6b, #0e1726 70%); color: #fff; padding: 22px 12px; display: flex; flex-direction: column; gap: 18px; }
+.pp-clock { text-align: center; font-size: 46px; font-weight: 300; letter-spacing: 1px; }
+.pp-push { background: rgba(255,255,255,.92); color: #111; border-radius: 16px; padding: 10px 12px; animation: ppPush .6s cubic-bezier(.2,1.4,.4,1); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.pp-push b { color: #dc2626; font-size: 15px; }
+.pp-push p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; }
+.pp-app { font-size: 11px; color: #555; margin-bottom: 4px; }
+@keyframes ppPush { from { transform: translateY(-30px) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+/* 카메라로 QR 찍기 */
+.pp-cam { flex: 1; background: linear-gradient(160deg, #3a4048, #1c2026); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; }
+.pp-vf { position: relative; width: 170px; height: 170px; display: grid; place-items: center; }
+.pp-vf .c { position: absolute; width: 30px; height: 30px; border: 4px solid #fff; }
+.pp-vf .tl { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 10px 0 0 0; }
+.pp-vf .tr { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
+.pp-vf .bl { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
+.pp-vf .br { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 10px 0; }
+.pp-qr { width: 128px; height: 128px; background: #fff; padding: 6px; border-radius: 6px; animation: ppFocus 2.4s ease-out forwards; }
+.pp-qr canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+@keyframes ppFocus { 0% { filter: blur(5px); transform: scale(.75) rotate(-6deg); } 60% { filter: blur(0); transform: scale(1) rotate(0); } 100% { filter: none; transform: none; } }
+.pp-line { position: absolute; left: 8px; right: 8px; height: 3px; background: #38ff8c; box-shadow: 0 0 12px #38ff8c; animation: ppScan 1.2s ease-in-out infinite alternate; }
+@keyframes ppScan { from { top: 10px; } to { top: 156px; } }
+.pp-camtxt { font-size: 12.5px; font-weight: 700; background: rgba(0,0,0,.45); padding: 6px 12px; border-radius: 20px; }
+/* 대피 안내 화면 */
+.pp-ok { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; background: #16a34a; color: #fff; font-weight: 800; font-size: 12px; padding: 5px 12px; border-radius: 20px; white-space: nowrap; box-shadow: 0 4px 14px rgba(22,163,74,.5); animation: ppPush .5s ease-out; }
+.pp-h { font-size: 11.5px; font-weight: 800; color: #64748b; display: flex; justify-content: space-between; gap: 6px; }
+.pp-h span { color: #0f766e; }
+.pp-title { font-size: 18px; font-weight: 900; line-height: 1.2; color: #0f1720; }
+.pp-meta { font-size: 13px; color: #334155; }
+.pp-meta b { font-size: 17px; color: #0b63c4; }
+.pp-map { width: 100%; border-radius: 12px; display: block; flex: none; }
+.pp-ins { display: flex; gap: 10px; align-items: center; background: #0b63c4; color: #fff; border-radius: 12px; padding: 9px 10px; font-weight: 800; font-size: 13.5px; line-height: 1.3; }
+.pp-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: rgba(255,255,255,.2); font-size: 20px; }
+.pp-nx { font-size: 12px; color: #475569; min-height: 1em; }
+.pp-warn { font-size: 11.5px; font-weight: 700; color: #b91c1c; background: #fee2e2; border-radius: 8px; padding: 6px 8px; }
+.pp-big { font-size: 18px; font-weight: 900; color: #15803d; }
+.s-out .pp-ins { background: #15803d; }
+.pp-done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; }
+.pp-done b { font-size: 22px; }
+.pp-done p { margin: 0; color: #334155; }
+.pp-check { font-size: 56px; animation: ppPush .6s cubic-bezier(.2,1.4,.4,1); }
+.pp-time2 { margin: 8px 0; font-size: 15px; font-weight: 800; color: #0b63c4; background: #e0efff; padding: 6px 14px; border-radius: 20px; }
+.pp-small { font-size: 12px; line-height: 1.5; }
+@media (max-width: 900px) {
+  .pov-phone { width: 200px; right: 10px; transform-origin: bottom right; }
+  .pov-cap { max-width: calc(100vw - 24px); top: 140px; font-size: 13px; }
+  .pp-title { font-size: 15px; }
+}

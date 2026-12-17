@@ -2,9 +2,9 @@
 // 구역 QR(check.html?zone=Z1-05)로 들어오면: 구역·건물·점검자·날짜가 자동으로 채워지고,
 // 그 구역에 실제로 있는 설비 항목만(대상 소화기 번호·비상구까지) 자동으로 나온다.
 // 점검 → 이상 항목 사진·메모 → 날짜별 기록 + 조치 목록 + 구역별 이번 달 점검 현황. 저장은 이 기기에만.
-import { GROUPS, ITEMS, ITEM, itemsFor, REC_KEY } from './checklist.js?v=34e3a6a2';
-import { SITE_NAME, ZONES, zoneById, zoneFromURL, TODAY, iso } from './site.js?v=34e3a6a2';
-import { getMe, ensureMe, mountMeChip, onMeChange } from './me.js?v=34e3a6a2';
+import { GROUPS, ITEMS, ITEM, itemsFor, REC_KEY } from './checklist.js?v=b4607783';
+import { SITE_NAME, ZONES, zoneById, zoneFromURL, TODAY, iso } from './site.js?v=b4607783';
+import { getMe, ensureMe, mountMeChip, onMeChange } from './me.js?v=b4607783';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
