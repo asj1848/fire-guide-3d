@@ -1,12 +1,12 @@
 // 직원 안전 앱(휴대폰): 경보 받기 → 도면에 불빛점 → 내 위치 → AI가 가까운 비상구·집결지로 안내
 // 서버(관제 PC)가 있으면 관제 화면과 실시간으로 주고받고, 없으면(웹 링크) 이 휴대폰에서 혼자 계산한다:
 //   phone.html?loc=Q7 (안내판 QR) · ?zone=Z1-05 (구역 QR) · &fire=x_z_r~… (관제 화면이 QR에 담아 보낸 화재)
-import { buildGrid, nearestFree, cellCenter, zoneAt, defaultLayout, autoPlaceQR } from './layout.js?v=feedd4d5';
-import { computeField, findRoute, assemblyFor, outdoorPath, WALK_MPS } from './route.js?v=feedd4d5';
-import { ruleGuide, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=feedd4d5';
-import { callAI, checkAI } from './ai.js?v=feedd4d5';
-import { buildSmokeGrid, predictSmoke, smokeAt } from './smoke.js?v=feedd4d5';
-import { zoneById, zoneQR } from './site.js?v=feedd4d5';
+import { buildGrid, nearestFree, cellCenter, zoneAt, defaultLayout, autoPlaceQR } from './layout.js?v=7e5cd36e';
+import { computeField, findRoute, assemblyFor, outdoorPath, WALK_MPS } from './route.js?v=7e5cd36e';
+import { ruleGuide, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=7e5cd36e';
+import { callAI, checkAI } from './ai.js?v=7e5cd36e';
+import { buildSmokeGrid, predictSmoke, smokeAt } from './smoke.js?v=7e5cd36e';
+import { zoneById, zoneQR } from './site.js?v=7e5cd36e';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -37,8 +37,90 @@ $('btnStart').onclick = () => {
   P.started = true;
   $('start').hidden = true;
   unlockAudio();
+  startCompass(); // 아이폰은 이 버튼을 누를 때만 방향 센서 허락을 물을 수 있다
   if (P.alert && !P.alert.cleared && P.ackAlert !== P.alert.id) showAlarm();
 };
+
+// ---------- 나침반: 휴대폰을 든 방향(동서남북)을 읽어 "가야 할 쪽" 화살표를 돌린다 ----------
+// 도면 좌표: x = 동쪽, z = 남쪽(지도 위쪽이 북쪽). 방위각은 북쪽 0°, 시계 방향.
+const CMP = { on: false, heading: null, hx: 0, hy: 0, last: 0, tried: false };
+const DIR8 = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
+const dirName = (deg) => DIR8[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+const wrap180 = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+function onOrient(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading; // 아이폰
+  else if (e.absolute && typeof e.alpha === 'number') h = 360 - e.alpha; // 안드로이드(절대 방위)
+  if (h == null) return;
+  h += (screen.orientation?.angle ?? window.orientation ?? 0); // 휴대폰을 가로로 들었을 때 보정
+  // 흔들림 줄이기(단위 벡터로 평균)
+  const r = h * Math.PI / 180;
+  if (CMP.heading == null) { CMP.hx = Math.sin(r); CMP.hy = Math.cos(r); }
+  else { CMP.hx += (Math.sin(r) - CMP.hx) * 0.25; CMP.hy += (Math.cos(r) - CMP.hy) * 0.25; }
+  CMP.heading = (Math.atan2(CMP.hx, CMP.hy) * 180 / Math.PI + 360) % 360;
+  CMP.last = performance.now();
+  if (!CMP.on) { CMP.on = true; $('compass').classList.add('live'); $('btnCompass').hidden = true; }
+}
+async function startCompass() {
+  if (CMP.tried) return; CMP.tried = true;
+  // 듣기는 먼저 붙여 둔다(허락이 필요 없는 기기는 바로 들어온다)
+  if (!CMP.listening) {
+    CMP.listening = true;
+    if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onOrient);
+    window.addEventListener('deviceorientation', onOrient); // 아이폰(webkitCompassHeading)·절대 방위를 주는 기기
+  }
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const ok = await DeviceOrientationEvent.requestPermission();
+      if (ok !== 'granted') CMP.tried = false; // "방향 켜기"로 다시 물을 수 있게
+    }
+  } catch { CMP.tried = false; }
+  setTimeout(() => { if (!CMP.on) CMP.msg = '방향 센서 없음 · 지도 위쪽 = 북쪽'; }, 2500);
+}
+$('btnCompass').onclick = () => { CMP.tried = false; startCompass(); };
+
+/** 지금 가야 할 방향: 남은 경로에서 처음 꺾는 곳까지 */
+function nextLeg() {
+  if (!P.me || !P.route?.ok) return null;
+  const path = P.walk ? [[P.me.x, P.me.z], ...P.walk.path.slice(P.walk.i)] : [...P.route.points, ...outdoorPath(P.layout, P.route.exit, assemblyFor(P.layout, P.route.exit)).slice(1)];
+  let k = 1;
+  while (k < path.length && Math.hypot(path[k][0] - P.me.x, path[k][1] - P.me.z) < 1.2) k++;
+  if (k >= path.length) return null;
+  // 살짝 휘는 곳(20° 미만)은 꺾는 곳으로 치지 않는다
+  const brg = (a, b) => Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI;
+  const b0 = brg([P.me.x, P.me.z], path[k]);
+  const ex = P.route.exit, atExit = (p) => Math.hypot(p[0] - ex.x, p[1] - ex.z) < 1.5;
+  while (k + 1 < path.length && !atExit(path[k]) && Math.abs(wrap180(brg(path[k], path[k + 1]) - b0)) < 20) k++;
+  const [tx, tz] = path[k];
+  const d = Math.hypot(tx - P.me.x, tz - P.me.z);
+  const inside = (x, z) => x >= 0 && z >= 0 && x <= P.layout.width && z <= P.layout.depth;
+  const e = P.route.exit;
+  const toExit = inside(P.me.x, P.me.z) && Math.hypot(tx - e.x, tz - e.z) < 1.5;
+  return { bearing: (Math.atan2(tx - P.me.x, -(tz - P.me.z)) * 180 / Math.PI + 360) % 360, d, toExit, outside: !inside(P.me.x, P.me.z), last: k === path.length - 1 };
+}
+function renderCompass() {
+  const leg = nextLeg();
+  const live = CMP.on && performance.now() - CMP.last < 3000;
+  const head = live ? CMP.heading : 0; // 센서가 없으면 지도처럼 위쪽 = 북쪽
+  $('cmpN').style.transform = `rotate(${-head}deg) translateY(-30px) rotate(${head}deg)`;
+  if (!leg) {
+    $('cmpArrow').style.transform = 'rotate(0deg)';
+    $('cmpMain').textContent = P.walk || $('safe').hidden ? '경로 계산 중' : '⛳ 도착';
+    return;
+  }
+  const rel = wrap180(leg.bearing - head);
+  $('cmpArrow').style.transform = `rotate(${rel}deg)`;
+  const where = `${dirName(leg.bearing)}쪽`;
+  let main;
+  if (!live) main = `${where}으로`;
+  else {
+    const a = Math.abs(rel), side = rel > 0 ? '오른쪽' : '왼쪽';
+    main = a < 22 ? '↑ 앞으로 가세요' : a < 67 ? `${side} 앞으로` : a < 135 ? `${side}으로 도세요` : '뒤로 도세요';
+  }
+  $('cmpMain').textContent = main;
+  const what = leg.toExit ? `🚪 ${P.route.exit.id} 비상구까지` : leg.outside && leg.last ? '⛳ 집결지까지' : '다음 꺾는 곳까지';
+  $('cmpSub').textContent = `${where} · ${what} ${Math.max(1, Math.round(leg.d))}m${live ? '' : ` · ${CMP.msg || '지도 위쪽 = 북쪽'}`}`;
+}
 
 async function loadLayout() {
   const j = await (await fetch('/api/layout')).json();
@@ -178,7 +260,7 @@ $('btnAck').onclick = () => {
   $('alarm').hidden = true;
   stopBeep();
   P.status = 'evacuating'; sendMe();
-  document.querySelector('.mapwrap').scrollIntoView({ behavior: 'smooth', block: 'start' }); // 지도(불·새 경로)부터 보이게
+  $('compass').scrollIntoView({ behavior: 'smooth', block: 'start' }); // 방향 화살표·지도(불·새 경로)부터 보이게
   speakGuide();
 };
 
@@ -363,7 +445,9 @@ function drawBase() {
 }
 window.addEventListener('resize', () => { if (P.layout) drawBase(); });
 
+let cmpT = 0;
 function frame(now) {
+  if (P.layout && now - cmpT > 120) { cmpT = now; renderCompass(); }
   if (base && view) {
     const t = now / 1000;
     const { ppm, minX, minZ } = view;
@@ -417,6 +501,13 @@ function frame(now) {
     }
     // 나
     if (P.me) {
+      // 휴대폰이 향한 쪽(손전등 빛처럼)
+      if (CMP.on && performance.now() - CMP.last < 3000) {
+        const a = (CMP.heading - 90) * Math.PI / 180, R = ppm * 6, sp = 0.45;
+        const gr = g.createRadialGradient(X(P.me.x), Z(P.me.z), 0, X(P.me.x), Z(P.me.z), R);
+        gr.addColorStop(0, 'rgba(63,169,255,.55)'); gr.addColorStop(1, 'rgba(63,169,255,0)');
+        g.fillStyle = gr; g.beginPath(); g.moveTo(X(P.me.x), Z(P.me.z)); g.arc(X(P.me.x), Z(P.me.z), R, a - sp, a + sp); g.closePath(); g.fill();
+      }
       const pr = (t * 1.2) % 1;
       g.fillStyle = `rgba(63,169,255,${0.45 * (1 - pr)})`;
       g.beginPath(); g.arc(X(P.me.x), Z(P.me.z), ppm * (0.8 + pr * 2.2), 0, Math.PI * 2); g.fill();

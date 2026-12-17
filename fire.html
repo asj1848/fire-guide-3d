@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI 화재 대피 도우미 · 3D 관제</title>
   <meta name="claude:search" content="가상 공장을 3D로 보여 주는 화재 대피 관제 화면입니다. 가상 화재를 일으키면 천장 감지기가 불을 찾고, 위치별로 가장 가까운 비상구까지 대피 경로를 안내합니다. 연기가 퍼질 방향과 속도를 보라색 범위와 화살표로 예측해 보여 주고, 연기를 피하는 길을 고릅니다. 화재 대피 시뮬레이터, 3D 관제 대시보드.">
-  <link rel="stylesheet" href="css/style.css?v=feedd4d5">
+  <link rel="stylesheet" href="css/style.css?v=7e5cd36e">
   <script type="importmap">
   { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
   </script>
@@ -23,6 +23,7 @@
       </div>
     </div>
     <div class="chips">
+      <button class="chip demo-chip" id="btnGuide" title="발표용 3분 시연 순서">🎬 3분 시연 순서</button>
       <span class="chip" id="chipAI" title="Claude AI 연결 상태">AI 확인 중…</span>
       <span class="chip ok" id="chipFire">평상시</span>
       <span class="chip" id="chipClock">--:--:--</span>
@@ -67,7 +68,6 @@
         <button class="btn small" id="btnAllRoutes">전체 대피 계획</button>
         <button class="btn small" id="btnFault">감지기 오작동 시험</button>
         <button class="btn small" id="btnApp">📱 직원 앱 QR</button>
-        <button class="btn small" id="btnPhone">📱 이 위치 안내 QR</button>
       </div>
       <img id="planThumb" class="thumb" alt="" hidden>
       <div class="more-h">안전 점검 지적 사항</div>
@@ -120,21 +120,34 @@
       <button class="tool" data-mode="water" title="클릭한 곳의 불 끄기">🧯 불 끄기</button>
     </div>
     <div class="group">
+      <button class="tool" id="btnPhone" title="이 위치의 QR — 휴대폰으로 찍으면 대피 안내(지도·나침반 화살표)가 열립니다">📱 휴대폰 QR</button>
+      <button class="tool demo" id="btnPOV" title="화재 → 휴대폰 알림 → 내가 QR을 찍고 휴대폰 안내를 따라 대피하는 장면을 1인칭으로 보여 줍니다">🎬 1인칭 QR 시연</button>
+      <button class="tool" id="btnEvac" title="모든 작업자가 동시에 대피">👷 전원 대피</button>
+    </div>
+    <div class="group">
       <button class="tool" data-view="overview">전체</button>
       <button class="tool" data-view="top">위에서</button>
       <button class="tool" data-view="follow">따라가기</button>
       <button class="tool" data-view="first" title="대피하는 직원의 눈으로 보기(QR 찍기 → 휴대폰 안내). 누를 때마다 다음 직원">1인칭</button>
     </div>
     <div class="group">
-      <button class="tool demo" id="btnPOV" title="화재 → 휴대폰 알림 → 내가 QR을 찍고 휴대폰 안내를 따라 대피하는 장면을 1인칭으로 보여 줍니다">🎬 1인칭 QR 시연</button>
-    </div>
-    <div class="group">
-      <button class="tool" id="btnEvac" title="모든 작업자가 동시에 대피">👷 전원 대피</button>
-      <button class="tool on" id="btnCut" title="카메라 쪽 벽을 투명하게">벽 투명</button>
-      <button class="tool on" id="btnSmoke" title="연기 이동 예측(범위·방향) 보이기/숨기기">💨 연기 예측</button>
-      <button class="tool" id="btnSiren" title="경보음 켜기/끄기">🔔 경보음</button>
+      <div class="more-tools">
+        <button class="tool" id="btnMoreTools" title="화면 설정">⋯ 더 보기</button>
+        <div class="more-pop" id="morePop" hidden>
+          <button class="tool on" id="btnCut" title="카메라 쪽 벽을 투명하게">🧱 벽 투명</button>
+          <button class="tool on" id="btnSmoke" title="연기 이동 예측(범위·방향) 보이기/숨기기">💨 연기 예측</button>
+          <button class="tool" id="btnSiren" title="경보음 켜기/끄기">🔔 경보음</button>
+        </div>
+      </div>
     </div>
   </nav>
+
+  <!-- 3분 시연 순서(C 중심) -->
+  <div class="demo-guide" id="demoGuide" hidden>
+    <div class="dg-h"><b>🎬 3분 시연 순서</b><span class="dg-sub">주제 C 중심 · 누르면 그 장면이 실행됩니다</span><button class="dg-x" id="dgClose" title="닫기">✕</button></div>
+    <ol class="dg-steps" id="dgSteps"></ol>
+    <div class="dg-f"><button class="btn small" id="dgReset">↺ 처음부터(초기화)</button><span id="dgTime">약 3분</span></div>
+  </div>
 
   <div class="alert-banner" id="alertBanner" hidden></div>
   <div class="evac-hud" id="evacHud" hidden>
@@ -152,6 +165,6 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-  <script type="module" src="js/app.js?v=feedd4d5"></script>
+  <script type="module" src="js/app.js?v=7e5cd36e"></script>
 </body>
 </html>

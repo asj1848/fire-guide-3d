@@ -1,7 +1,7 @@
 // 효과: 불·연기(Three.js Points 입자), 대피 경로 리본(흐르는 화살표), 비상구 빛기둥, 걷는 작업자
 import * as THREE from 'three';
-import * as TX from './textures.js?v=feedd4d5';
-import { worker } from './models.js?v=feedd4d5';
+import * as TX from './textures.js?v=7e5cd36e';
+import { worker } from './models.js?v=7e5cd36e';
 
 // ---------------- 불 + 연기 ----------------
 export class FireFX {

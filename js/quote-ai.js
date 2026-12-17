@@ -1,8 +1,8 @@
 // 주제 D · 도면·건축물대장 → AI가 견적 입력값을 읽어 채운다
 // 서버(/api/ai, Claude)가 있으면 실제로 분석하고, 서버 없이 열린 웹 링크에서는
 // "예시 자료"만 미리 정리해 둔 값으로 보여 준다(직접 올린 파일은 분석하지 않는다).
-import { callAI, shrinkImage, reasonKo, checkAI } from './ai.js?v=feedd4d5';
-import { USES } from './quote-rules.js?v=feedd4d5';
+import { callAI, shrinkImage, reasonKo, checkAI } from './ai.js?v=7e5cd36e';
+import { USES } from './quote-rules.js?v=7e5cd36e';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

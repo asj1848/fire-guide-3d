@@ -1,8 +1,8 @@
 // 구역 QR 화면: zone.html?z=Z1-05 — 벽에 붙은 QR을 찍으면 열린다.
 // 이 구역의 설비·점검 상태·소화기 교체일·대피 방향을 자동으로 모아 보여 주고, 각 기능으로 구역 정보를 넘긴다.
-import { SITE_NAME, FLOORS, ZONES, EXT, zoneFromURL, zoneEvac, zoneEquipment, extInfo, extOverrides, TODAY, iso } from './site.js?v=feedd4d5';
-import { itemsFor, loadRecords, openIssues } from './checklist.js?v=feedd4d5';
-import { ensureMe, mountMeChip } from './me.js?v=feedd4d5';
+import { SITE_NAME, FLOORS, ZONES, EXT, zoneFromURL, zoneEvac, zoneEquipment, extInfo, extOverrides, TODAY, iso } from './site.js?v=7e5cd36e';
+import { itemsFor, loadRecords, openIssues } from './checklist.js?v=7e5cd36e';
+import { ensureMe, mountMeChip } from './me.js?v=7e5cd36e';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

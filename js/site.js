@@ -1,8 +1,8 @@
 // 현장(건물) 대장 — 층·구역·구역별 소방설비를 한곳에 모은다(예시 데이터).
 // 구역마다 QR을 붙이고, QR 주소 zone.html?z=<구역 id> 로 들어오면 A(점검)·B(소화기)·C(대피)·D(견적)가
 // 이 대장을 보고 건물·구역·설비를 자동으로 채운다.
-import { defaultLayout, buildGrid, autoPlaceQR, nearestFree } from './layout.js?v=feedd4d5';
-import { computeField, findRoute, assemblyFor } from './route.js?v=feedd4d5';
+import { defaultLayout, buildGrid, autoPlaceQR, nearestFree } from './layout.js?v=7e5cd36e';
+import { computeField, findRoute, assemblyFor } from './route.js?v=7e5cd36e';
 
 export const SITE_NAME = '동양하이테크 1공장(예시)';
 

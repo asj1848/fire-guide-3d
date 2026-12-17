@@ -2,8 +2,8 @@
 // 비상구를 나서면 3인칭으로 천천히 물러나 건물 전체와 집결지까지 걷는 모습을 보여 준다.
 // 시연(나)과 NPC(가상 직원) 시점에 같이 쓴다.
 import * as THREE from 'three';
-import { qrCanvas } from './textures.js?v=feedd4d5';
-import { makeLabel } from './fx.js?v=feedd4d5';
+import { qrCanvas } from './textures.js?v=7e5cd36e';
+import { makeLabel } from './fx.js?v=7e5cd36e';
 
 const TURN_ICON = { start: '↑', straight: '↑', left: '↰', right: '↱', 'slight-left': '↖', 'slight-right': '↗', back: '↶', exit: '🚪', outside: '⛳' };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

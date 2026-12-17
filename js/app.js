@@ -1,18 +1,18 @@
 // 관제 화면: 도면 인식 → 3D 생성 → 감지기·QR 배치 → 안전 점검 → [화재 감지 → AI 판단 → 직원 앱 알림 → 위치별 AI 대피 안내]
 import * as THREE from 'three';
-import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=feedd4d5';
-import { computeField, findRoute, assemblyFor, outdoorPath, inspectMetrics, lineFree, WALK_MPS } from './route.js?v=feedd4d5';
-import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=feedd4d5';
-import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=feedd4d5';
-import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=feedd4d5';
-import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=feedd4d5';
-import { createViewer } from './viewer.js?v=feedd4d5';
-import { buildFactory } from './factory3d.js?v=feedd4d5';
-import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=feedd4d5';
-import { drawPlan } from './plan2d.js?v=feedd4d5';
-import { qrCanvas } from './textures.js?v=feedd4d5';
-import { zoneById, zoneQR } from './site.js?v=feedd4d5';
-import { createPOV } from './pov.js?v=feedd4d5';
+import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=7e5cd36e';
+import { computeField, findRoute, assemblyFor, outdoorPath, inspectMetrics, lineFree, WALK_MPS } from './route.js?v=7e5cd36e';
+import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=7e5cd36e';
+import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=7e5cd36e';
+import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=7e5cd36e';
+import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=7e5cd36e';
+import { createViewer } from './viewer.js?v=7e5cd36e';
+import { buildFactory } from './factory3d.js?v=7e5cd36e';
+import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=7e5cd36e';
+import { drawPlan } from './plan2d.js?v=7e5cd36e';
+import { qrCanvas } from './textures.js?v=7e5cd36e';
+import { zoneById, zoneQR } from './site.js?v=7e5cd36e';
+import { createPOV } from './pov.js?v=7e5cd36e';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -780,6 +780,31 @@ $('btnApp').onclick = () => showQR(`${S.base}/phone.html`, '직원 안전 앱', 
 $('modalClose').onclick = () => { $('modal').hidden = true; };
 $('btnEvac').onclick = () => { if (S.evac) { if (pov.active && !pov.demo) pov.stop(); stopEvac(); S.walkers.clear(); viewer.setFollow(null); } else startEvac(); };
 $('btnPOV').onclick = () => runPOVDemo();
+
+// ⋯ 더 보기(화면 설정)
+$('btnMoreTools').onclick = (e) => { e.stopPropagation(); $('morePop').hidden = !$('morePop').hidden; $('btnMoreTools').classList.toggle('on', !$('morePop').hidden); };
+document.addEventListener('pointerdown', (e) => { if (!$('morePop').hidden && !e.target.closest('.more-tools')) { $('morePop').hidden = true; $('btnMoreTools').classList.remove('on'); } });
+
+// 🎬 3분 시연 순서(주제 C 중심): 누르면 그 장면을 실행하고 다음 단계로
+const DEMO = [
+  { t: '📱 구역 QR 찍기', s: '휴대폰으로 찍으면 내 위치 → 가장 가까운 비상구·나침반 화살표', sec: 30, b: 'QR 띄우기', go: () => $('btnPhone').click() },
+  { t: '🔥 화재 발생 · AI 감지', s: '감지기 값만 보고 불 위치 추정 → 경보 → 불을 피한 새 경로', sec: 30, b: '가상 화재', go: () => { if (!S.alert || S.alert.cleared) $('btnDrill').click(); } },
+  { t: '🎬 1인칭 QR 시연', s: '직원이 QR을 찍고 휴대폰 안내를 따라 비상구 → 집결지', sec: 70, b: '시연 시작', go: () => { if (!pov.shown) runPOVDemo(); } },
+  { t: '👷 전원 대피', s: '모두 각자 QR 안내대로 → 대피 완료 인원·시간', sec: 40, b: '전원 대피', go: () => { if (!S.evac) startEvac(); viewer.setFollow(null); view('overview'); } },
+  { t: '🔗 같은 QR로 A·B·D·E', s: '같은 구역 QR에서 점검·소화기·견적·퀴즈로 이어짐', sec: 20, b: '구역 화면', go: () => window.open('zone.html?z=Z1-05', '_blank') },
+];
+const dgDone = new Set();
+function renderGuideSteps() {
+  const next = DEMO.findIndex((_, i) => !dgDone.has(i));
+  $('dgSteps').innerHTML = DEMO.map((d, i) => `<li class="${dgDone.has(i) ? 'done' : ''} ${i === next ? 'next' : ''}">
+    <span class="n">${dgDone.has(i) ? '✓' : i + 1}</span><span class="t"><b>${d.t}</b> <small>${d.s} · 약 ${d.sec}초</small></span>
+    <button class="go" data-i="${i}">${d.b}</button></li>`).join('');
+  $('dgTime').textContent = `전체 약 ${Math.round(DEMO.reduce((a, d) => a + d.sec, 0) / 60 * 2) / 2}분`;
+}
+$('dgSteps').onclick = (e) => { const b = e.target.closest('.go'); if (!b) return; const i = +b.dataset.i; dgDone.add(i); renderGuideSteps(); DEMO[i].go(); };
+$('btnGuide').onclick = () => { const h = !$('demoGuide').hidden; $('demoGuide').hidden = h; $('btnGuide').classList.toggle('on', !h); if (!h) renderGuideSteps(); };
+$('dgClose').onclick = () => { $('demoGuide').hidden = true; $('btnGuide').classList.remove('on'); };
+$('dgReset').onclick = () => { if (pov.shown) pov.stop(); if (S.evac) $('btnEvac').click(); $('btnReset').click(); dgDone.clear(); renderGuideSteps(); };
 $('btnCut').onclick = () => { S.cutaway = !S.cutaway; $('btnCut').classList.toggle('on', S.cutaway); };
 // 패널 접기/펴기 — 좁은 화면에서는 왼쪽(AI 단계)을 접은 채로 시작
 function setFold(id, folded) {
