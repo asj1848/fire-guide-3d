@@ -1,9 +1,9 @@
 // 주제 B · 건물별 소화기 위치·교체일 지도
 // 층 배치도·소화기 대장은 site.js(현장 대장, 예시 데이터)를 쓴다. 교체일은 오늘 기준으로 만들어 언제 열어도 임박 항목이 보인다.
 // 구역 QR(extmap.html?zone=Z1-03)로 들어오면 그 층·구역을 바로 보여 주고, 주제 A 점검에서 '이상'으로 찍힌 소화기는 ⚠ 표시한다.
-import { FLOORS, EXT, ZONES, extInfo, extOverrides, EXT_KEY, LIFE_Y, SOON, WARN, TODAY, iso, addYears, zoneFromURL } from './site.js?v=b4607783';
-import { openIssues } from './checklist.js?v=b4607783';
-import { getMe, mountMeChip } from './me.js?v=b4607783';
+import { FLOORS, EXT, ZONES, extInfo, extOverrides, EXT_KEY, LIFE_Y, SOON, WARN, TODAY, iso, addYears, zoneFromURL } from './site.js?v=feedd4d5';
+import { openIssues } from './checklist.js?v=feedd4d5';
+import { getMe, mountMeChip } from './me.js?v=feedd4d5';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

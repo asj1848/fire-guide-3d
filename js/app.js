@@ -1,18 +1,18 @@
 // 관제 화면: 도면 인식 → 3D 생성 → 감지기·QR 배치 → 안전 점검 → [화재 감지 → AI 판단 → 직원 앱 알림 → 위치별 AI 대피 안내]
 import * as THREE from 'three';
-import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=b4607783';
-import { computeField, findRoute, assemblyFor, outdoorPath, inspectMetrics, lineFree, WALK_MPS } from './route.js?v=b4607783';
-import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=b4607783';
-import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=b4607783';
-import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=b4607783';
-import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=b4607783';
-import { createViewer } from './viewer.js?v=b4607783';
-import { buildFactory } from './factory3d.js?v=b4607783';
-import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=b4607783';
-import { drawPlan } from './plan2d.js?v=b4607783';
-import { qrCanvas } from './textures.js?v=b4607783';
-import { zoneById, zoneQR } from './site.js?v=b4607783';
-import { createPOV } from './pov.js?v=b4607783';
+import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=feedd4d5';
+import { computeField, findRoute, assemblyFor, outdoorPath, inspectMetrics, lineFree, WALK_MPS } from './route.js?v=feedd4d5';
+import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=feedd4d5';
+import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=feedd4d5';
+import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=feedd4d5';
+import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=feedd4d5';
+import { createViewer } from './viewer.js?v=feedd4d5';
+import { buildFactory } from './factory3d.js?v=feedd4d5';
+import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=feedd4d5';
+import { drawPlan } from './plan2d.js?v=feedd4d5';
+import { qrCanvas } from './textures.js?v=feedd4d5';
+import { zoneById, zoneQR } from './site.js?v=feedd4d5';
+import { createPOV } from './pov.js?v=feedd4d5';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -25,7 +25,7 @@ const S = {
   start: null, route: null, lang: 'ko', mode: 'select',
   factory: null, fireFX: null, routeFX: null, walkers: null, sensorFX: null, pointFX: null, userFX: null,
   smokeGrid: null, smoke: null, smokeFX: null, showSmoke: true, // 연기 이동 예측
-  cutaway: true, showAll: false, aiOn: false, base: location.origin, drill: null, evac: null, announce: null, metrics: null, users: [],
+  cutaway: true, showAll: false, aiOn: false, base: location.href.replace(/[?#].*$/, '').replace(/\/[^/]*$/, ''), drill: null, evac: null, announce: null, metrics: null, users: [],
 };
 const viewer = createViewer($('stage'), { quality: new URLSearchParams(location.search).get('q') || 'auto' });
 const pov = createPOV({ viewer, getS: () => S, qrUrl: (id) => `${S.base}/phone.html?loc=${id}` });
@@ -61,7 +61,7 @@ async function init() {
   const h = await checkAI();
   S.server = h.server; S.aiOn = h.ai;
   // 서버가 있어야 되는 기능(휴대폰 앱 연동·QR 인쇄)은 숨긴다
-  for (const id of ['btnPrint', 'btnApp', 'btnPhone']) $(id).hidden = !S.server;
+  $('btnPrint').hidden = !S.server; // 휴대폰 앱은 웹 링크에서도 동작(휴대폰이 혼자 계산)
   $('chipAI').textContent = S.aiOn ? '● Claude AI 연결' : '○ AI 예비 모드';
   $('chipAI').className = `chip ${S.aiOn ? 'ai' : 'warn'}`;
   $('chipAI').title = S.aiOn ? 'Claude가 도면 인식·화재 판단·안내문·방송·점검을 맡습니다'
@@ -769,9 +769,14 @@ function showQR(url, label, note) {
 }
 $('btnPhone').onclick = () => {
   const id = S.start?.qr || S.layout.qr[0].id;
-  showQR(`${S.base}/phone.html?loc=${id}`, `${id} 대피 안내`, '휴대폰과 이 컴퓨터가 같은 와이파이에 있어야 열립니다.');
+  // 웹 링크: 지금 화재 상황(감지기로 추정한 불)을 QR 주소에 담아 보낸다
+  const on = S.alert && !S.alert.cleared && S.fires.length;
+  const fire = !S.server && on ? `&fire=${S.fires.slice(0, 5).map((f) => [f.x, f.z, f.r].map((v) => (+v).toFixed(1)).join('_')).join('~')}` : '';
+  showQR(`${S.base}/phone.html?loc=${id}${fire}`, `${id} 대피 안내`, S.server ? '휴대폰과 이 컴퓨터가 같은 와이파이에 있어야 열립니다.'
+    : `휴대폰 카메라로 찍으면 바로 열립니다(인터넷 필요).${on ? ' 지금 화재 상황도 함께 전달됩니다.' : ''}`);
 };
-$('btnApp').onclick = () => showQR(`${S.base}/phone.html`, '직원 안전 앱', '여러 대가 동시에 접속할 수 있습니다. 화재가 감지되면 모든 휴대폰에 알림이 갑니다.');
+$('btnApp').onclick = () => showQR(`${S.base}/phone.html`, '직원 안전 앱', S.server ? '여러 대가 동시에 접속할 수 있습니다. 화재가 감지되면 모든 휴대폰에 알림이 갑니다.'
+  : '웹 시연판: 휴대폰에서 혼자 계산합니다. 앱 안의 "🔥 화재 연습"으로 경로가 바뀌는 것을 볼 수 있습니다.');
 $('modalClose').onclick = () => { $('modal').hidden = true; };
 $('btnEvac').onclick = () => { if (S.evac) { if (pov.active && !pov.demo) pov.stop(); stopEvac(); S.walkers.clear(); viewer.setFollow(null); } else startEvac(); };
 $('btnPOV').onclick = () => runPOVDemo();

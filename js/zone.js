@@ -1,8 +1,8 @@
 // 구역 QR 화면: zone.html?z=Z1-05 — 벽에 붙은 QR을 찍으면 열린다.
 // 이 구역의 설비·점검 상태·소화기 교체일·대피 방향을 자동으로 모아 보여 주고, 각 기능으로 구역 정보를 넘긴다.
-import { SITE_NAME, FLOORS, ZONES, EXT, zoneFromURL, zoneEvac, zoneEquipment, extInfo, extOverrides, TODAY, iso } from './site.js?v=b4607783';
-import { itemsFor, loadRecords, openIssues } from './checklist.js?v=b4607783';
-import { ensureMe, mountMeChip } from './me.js?v=b4607783';
+import { SITE_NAME, FLOORS, ZONES, EXT, zoneFromURL, zoneEvac, zoneEquipment, extInfo, extOverrides, TODAY, iso } from './site.js?v=feedd4d5';
+import { itemsFor, loadRecords, openIssues } from './checklist.js?v=feedd4d5';
+import { ensureMe, mountMeChip } from './me.js?v=feedd4d5';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -74,7 +74,7 @@ function render() {
       <div class="act a-c">
         <h3><span class="L">C</span>대피 방향</h3>
         <div class="st">${go ? `🚪 ${exitTxt(go)}로 나가세요${ev.assembly ? `<br>⛳ 밖에서는 <b>${esc(ev.assembly.name)}</b>` : ''}${alt ? `<br>막혔을 때: ${exitTxt(alt)}` : ''}` : '비상구 정보가 없습니다.'}<br>불이 나면 엘리베이터 금지 · 낮은 자세로</div>
-        ${z.floor === 0 ? `<a class="btn" href="fire.html?zone=${z.id}">🔥 3D 대피 경로 보기</a>` : '<span class="muted">2층은 계단으로 1층에 내려가 대피합니다.</span>'}
+        ${z.floor === 0 ? `<a class="btn primary" href="phone.html?zone=${z.id}">📱 휴대폰 대피 안내 (지도·길 안내)</a> <a class="btn" href="fire.html?zone=${z.id}">🔥 3D 대피 경로 보기</a>` : '<span class="muted">2층은 계단으로 1층에 내려가 대피합니다.</span>'}
       </div>
       <div class="act a-d">
         <h3><span class="L">D</span>설비 견적</h3>
