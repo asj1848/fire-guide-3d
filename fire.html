@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 화재 대피 도우미 · 3D 관제</title>
+  <meta name="claude:search" content="가상 공장을 3D로 보여 주는 화재 대피 관제 화면입니다. 가상 화재를 일으키면 천장 감지기가 불을 찾고, 위치별로 가장 가까운 비상구까지 대피 경로를 안내합니다. 연기가 퍼질 방향과 속도를 보라색 범위와 화살표로 예측해 보여 주고, 연기를 피하는 길을 고릅니다. 화재 대피 시뮬레이터, 3D 관제 대시보드.">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
+</head>
+<body class="main">
+  <div id="stage"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <a class="home-btn" href="./" title="홈(주제 A~E)으로">← 홈</a>
+      <div class="logo">⛑</div>
+      <div>
+        <h1>AI 화재 대피 도우미</h1>
+        <p id="bldName">가상 공장 · 3D 관제</p>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="chipAI" title="Claude AI 연결 상태">AI 확인 중…</span>
+      <span class="chip ok" id="chipFire">평상시</span>
+      <span class="chip" id="chipClock">--:--:--</span>
+    </div>
+  </header>
+
+  <!-- 왼쪽: AI 자동화 단계 -->
+  <aside class="panel left" id="pipeline">
+    <button class="fold" data-fold="pipeline" data-label="📋 AI 단계" title="접기/펴기">—</button>
+    <button class="btn primary big" id="btnAuto">▶ AI 자동 운영 시작</button>
+
+    <!-- 준비 단계: 한 줄씩만 -->
+    <div class="mini-steps">
+      <section class="step mini" data-step="1"><div class="step-h"><span class="dot"></span><b>① 배치도 인식</b></div><p class="step-r" id="r1">-</p></section>
+      <section class="step mini" data-step="2"><div class="step-h"><span class="dot"></span><b>② 3D 생성</b></div><p class="step-r" id="r2">-</p></section>
+      <section class="step mini" data-step="3"><div class="step-h"><span class="dot"></span><b>③ 감지기·QR</b></div><p class="step-r" id="r3">-</p></section>
+      <section class="step mini" data-step="4"><div class="step-h"><span class="dot"></span><b>④ 안전 점검</b><span class="grade" id="grade"></span></div><p class="step-r" id="r4">-</p></section>
+    </div>
+
+    <section class="step" data-step="5">
+      <div class="step-h"><span class="dot"></span><b>⑤ AI 화재 감지</b><span class="sens" id="sensSum"></span></div>
+      <p class="step-r" id="r5">천장 감지기를 1초마다 읽습니다.</p>
+      <div class="sensor-bars" id="sensorBars"></div>
+      <div class="row">
+        <button class="btn small danger" id="btnDrill">🔥 가상 화재 발생</button>
+        <button class="btn small" id="btnReset">초기화</button>
+      </div>
+    </section>
+    <section class="step" data-step="6">
+      <div class="step-h"><span class="dot"></span><b>⑥ 앱 알림 · 대피</b></div>
+      <p class="step-r" id="r6">화재로 판단되면 직원 앱에 알리고 대피를 안내합니다.</p>
+      <ol class="checks" id="checks"></ol>
+    </section>
+
+    <!-- 그 밖의 도구·상세 정보(접어 둠) -->
+    <details class="more">
+      <summary>⚙ 도구 · 상세</summary>
+      <div class="row">
+        <label class="btn small">도면 사진 올리기<input type="file" id="fileMap" accept="image/*" hidden></label>
+        <button class="btn small" id="btnSample">샘플 도면으로</button>
+        <button class="btn small" id="btnPrint">QR 인쇄물</button>
+        <button class="btn small" id="btnAllRoutes">전체 대피 계획</button>
+        <button class="btn small" id="btnFault">감지기 오작동 시험</button>
+        <button class="btn small" id="btnApp">📱 직원 앱 QR</button>
+        <button class="btn small" id="btnPhone">📱 이 위치 안내 QR</button>
+      </div>
+      <img id="planThumb" class="thumb" alt="" hidden>
+      <div class="more-h">안전 점검 지적 사항</div>
+      <ul class="issues" id="issues"></ul>
+      <div class="more-h">대피 기본 수칙</div>
+      <ul class="rules-list" id="rules"></ul>
+      <div class="more-h">AI 활동 기록</div>
+      <ul id="aiLog"></ul>
+    </details>
+  </aside>
+
+  <!-- 오른쪽: 대피 안내 -->
+  <aside class="panel right" id="guidePanel">
+    <button class="fold" data-fold="guidePanel" data-label="🧭 대피 안내" title="접기/펴기">—</button>
+    <div class="sec-h">
+      <b>대피 안내</b>
+      <div class="langs" id="langs"></div>
+    </div>
+    <label class="start-pick">📍 출발 위치 <select id="qrChips" title="QR 위치를 고르거나 3D 바닥을 클릭하세요"></select></label>
+    <div class="route-card" id="routeCard">
+      <div class="where" id="where" hidden></div>
+      <div class="big" id="routeTitle">-</div>
+      <div class="meta"><span id="routeDist">-</span><span id="routeTime">-</span><span class="src" id="guideSrc"></span></div>
+      <ol class="steps" id="steps"></ol>
+      <div class="caution" id="caution" hidden></div>
+      <div class="row">
+        <button class="btn small" id="btnSpeak">🔊 읽어 주기</button>
+        <button class="btn small" id="btnWalk">🚶 따라 걷기</button>
+      </div>
+    </div>
+    <div class="smoke-card" id="smokeCard" hidden title="천장 연기층 확산(Alpert 천장 제트 식) + 열린 비상구·셔터 쪽 통풍을 가정한 시연용 계산. 바닥 보라색 = 30초·1분·2분 안에 연기가 찰 범위">
+      <div class="sm-dir">
+        <div class="sm-arrow" id="smArrow">·</div>
+        <div><div class="sm-main" id="smMain">-</div><div class="sm-sub" id="smSub">-</div></div>
+      </div>
+      <div class="sm-exits" id="smExits"></div>
+      <div class="sm-risk" id="smRisk" hidden></div>
+    </div>
+    <div class="announce" id="announce" hidden>
+      <div class="sec-h"><b>📢 안내 방송</b><span class="src" id="annSrc"></span><button class="btn small" id="btnAnnounce">🔊</button></div>
+      <p id="annText"></p>
+    </div>
+  </aside>
+
+  <!-- 아래: 도구 -->
+  <nav class="toolbar">
+    <div class="group">
+      <button class="tool on" data-mode="select" title="QR이나 바닥을 클릭해 출발 위치 고르기">📍 위치</button>
+      <button class="tool" data-mode="fire" title="클릭한 곳에 가상 화재 발생(감지기가 감지)">🔥 불 놓기</button>
+      <button class="tool" data-mode="water" title="클릭한 곳의 불 끄기">🧯 불 끄기</button>
+    </div>
+    <div class="group">
+      <button class="tool" data-view="overview">전체</button>
+      <button class="tool" data-view="top">위에서</button>
+      <button class="tool" data-view="follow">따라가기</button>
+      <button class="tool" data-view="first">1인칭</button>
+    </div>
+    <div class="group">
+      <button class="tool" id="btnEvac" title="모든 작업자가 동시에 대피">👷 전원 대피</button>
+      <button class="tool on" id="btnCut" title="카메라 쪽 벽을 투명하게">벽 투명</button>
+      <button class="tool on" id="btnSmoke" title="연기 이동 예측(범위·방향) 보이기/숨기기">💨 연기 예측</button>
+      <button class="tool" id="btnSiren" title="경보음 켜기/끄기">🔔 경보음</button>
+    </div>
+  </nav>
+
+  <div class="alert-banner" id="alertBanner" hidden></div>
+  <div class="evac-hud" id="evacHud" hidden>
+    <div><b id="evacCount">0/0</b> 대피 완료</div>
+    <div class="timer" id="evacTime">00:00</div>
+  </div>
+  <div class="toast" id="toast" hidden></div>
+  <div class="busy" id="busy" hidden><div class="spinner"></div><span id="busyText">AI가 처리 중…</span></div>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-box">
+      <button class="close" id="modalClose">✕</button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

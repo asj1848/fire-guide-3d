@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A · 소방시설 자체점검 체크리스트</title>
+  <link rel="stylesheet" href="css/kit.css">
+  <style>
+    .tabs { display: flex; gap: 6px; margin-bottom: 14px; position: sticky; top: 56px; z-index: 5; background: var(--bg); padding: 8px 0; }
+    .tabs button { flex: 1; border: 1px solid #cfd7e3; background: #fff; border-radius: 11px; padding: 11px 6px; font-weight: 800; cursor: pointer; color: var(--ink2); }
+    .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .tabs .cnt { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--red); color: #fff; font-size: 12px; }
+    .prog { height: 9px; border-radius: 9px; background: #e6eaf1; overflow: hidden; margin: 8px 0 4px; }
+    .prog i { display: block; height: 100%; background: var(--accent); transition: width .25s; }
+    .grp { margin-bottom: 14px; }
+    .grp-h { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 15px; margin: 0 2px 8px; }
+    .item { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; transition: border-color .2s; }
+    .item.bad { border-color: #f3a4a4; background: #fffafa; }
+    .item.ok { border-color: #b6e2c6; }
+    .item .q { display: flex; gap: 10px; }
+    .item .no { flex: none; width: 24px; height: 24px; border-radius: 7px; background: #eef1f6; color: var(--ink2); font-size: 12px; font-weight: 900; display: grid; place-items: center; margin-top: 1px; }
+    .item .txt b { display: block; font-size: 15px; line-height: 1.45; }
+    .item .txt small { color: var(--mute); font-size: 12.5px; }
+    .tri { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 10px; }
+    .tri button { border: 1px solid #cfd7e3; background: #fff; border-radius: 9px; padding: 9px 4px; font-weight: 800; cursor: pointer; color: var(--ink2); }
+    .tri button.on[data-v="ok"] { background: var(--green); border-color: var(--green); color: #fff; }
+    .tri button.on[data-v="bad"] { background: var(--red); border-color: var(--red); color: #fff; }
+    .tri button.on[data-v="na"] { background: #64748b; border-color: #64748b; color: #fff; }
+    .extra { margin-top: 10px; display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+    .photo { width: 86px; height: 86px; border-radius: 10px; border: 2px dashed #e5a0a0; display: grid; place-items: center; text-align: center; font-size: 12px; font-weight: 800; color: var(--red); cursor: pointer; background: #fff center/cover no-repeat; position: relative; overflow: hidden; }
+    .photo.has { border-style: solid; color: transparent; }
+    .photo input { display: none; }
+    .rec { border: 1px solid var(--line); border-radius: 12px; background: #fff; margin-bottom: 10px; overflow: hidden; }
+    .rec summary { list-style: none; cursor: pointer; padding: 13px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .rec summary::-webkit-details-marker { display: none; }
+    .rec .d { font-weight: 900; }
+    .rec .body { padding: 0 14px 14px; }
+    .rec li { margin: 4px 0; font-size: 14px; }
+    .thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); vertical-align: middle; }
+    .act { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; background: #fff; border: 1px solid #f3c1c1; border-left: 4px solid var(--red); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+    .act.done { border-color: var(--line); border-left-color: var(--green); opacity: .7; }
+    .act .noimg { width: 64px; height: 64px; border-radius: 8px; background: #f3f5f9; display: grid; place-items: center; font-size: 24px; }
+    @media (max-width: 520px) { .act { grid-template-columns: 52px 1fr; } .act .thumb, .act .noimg { width: 52px; height: 52px; } .act .btn { grid-column: 1 / -1; } }
+    .bottom-bar { position: sticky; bottom: 0; background: linear-gradient(transparent, var(--bg) 30%); padding: 16px 0 10px; }
+  </style>
+</head>
+<body class="t-a">
+  <header class="app-head"><div class="in">
+    <a class="home" href="./">← 홈</a>
+    <span class="letter">A</span>
+    <div class="grow"><h1>소방시설 자체점검 체크리스트</h1><p>건물 관리자가 혼자서도 15개 항목</p></div>
+  </div></header>
+
+  <main class="wrap" style="max-width:760px">
+    <div class="tabs">
+      <button data-tab="check" class="on">✅ 점검하기</button>
+      <button data-tab="log">🗂 점검 기록</button>
+      <button data-tab="todo">🛠 조치 필요<span class="cnt" id="todoCnt" hidden>0</span></button>
+    </div>
+
+    <!-- 점검하기 -->
+    <section id="tab-check">
+      <div class="card">
+        <div class="grid2">
+          <label class="field"><span>건물</span><input class="input" id="bld" value="동양하이테크 1공장(예시)"></label>
+          <label class="field"><span>점검자</span><input class="input" id="who" placeholder="예: 시설팀 김민수"></label>
+        </div>
+        <label class="field" style="margin:0"><span>점검 날짜</span><input class="input" id="date" type="date"></label>
+        <div class="prog"><i id="progBar" style="width:0"></i></div>
+        <div class="row" style="justify-content:space-between"><span class="muted" id="progTxt">0 / 15 확인</span><span id="progBad"></span></div>
+      </div>
+      <div id="groups"></div>
+      <div class="bottom-bar">
+        <button class="btn primary block" id="btnSave">💾 점검 완료 · 기록 저장</button>
+      </div>
+    </section>
+
+    <!-- 점검 기록 -->
+    <section id="tab-log" hidden>
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <span class="muted">날짜별 점검 기록 (이 기기에 저장)</span>
+        <button class="btn small" id="btnSample">예시 기록 넣기</button>
+      </div>
+      <div id="logs"></div>
+    </section>
+
+    <!-- 조치 필요 -->
+    <section id="tab-todo" hidden>
+      <p class="muted" style="margin:0 0 10px">점검에서 <b style="color:var(--red)">이상</b>으로 표시한 항목이 자동으로 모입니다. 고치면 '조치 완료'를 누르세요.</p>
+      <div id="todos"></div>
+    </section>
+  </main>
+  <div class="toast" id="toast" hidden></div>
+  <script type="module" src="js/check.js"></script>
+</body>
+</html>

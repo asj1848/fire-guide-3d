@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D · 소화설비 견적 도우미</title>
+  <link rel="stylesheet" href="css/kit.css">
+  <style>
+    .layout { display: grid; grid-template-columns: 360px 1fr; gap: 14px; align-items: start; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    .side { position: sticky; top: 72px; }
+    @media (max-width: 900px) { .side { position: static; } }
+    .area-row { display: flex; gap: 8px; }
+    .area-row .input { flex: 1; }
+    .num-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .stepper { display: flex; align-items: center; border: 1px solid #cfd7e3; border-radius: 10px; overflow: hidden; background: #fff; }
+    .stepper button { width: 40px; height: 40px; border: 0; background: #f3f5f9; font-size: 18px; font-weight: 900; cursor: pointer; }
+    .stepper input { flex: 1; min-width: 0; border: 0; text-align: center; font-weight: 800; font-size: 16px; outline: none; }
+    .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .sum { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: flex-end; padding: 14px 16px; border-radius: 12px; background: var(--accent-bg); margin-bottom: 12px; }
+    .sum .lbl { font-size: 12.5px; color: var(--ink2); font-weight: 700; }
+    .sys { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .why { display: block; color: var(--mute); font-size: 12.5px; margin-top: 2px; }
+    .tbl .qty { font-weight: 900; }
+    /* 견적 요청서(문서 모양) */
+    .doc { border: 1px solid #cfd7e3; border-radius: 6px; padding: 26px 26px 20px; background: #fff; font-size: 13.5px; box-shadow: 0 2px 12px rgba(20,32,51,.06); }
+    .doc h3 { text-align: center; font-size: 22px; letter-spacing: 6px; margin: 0 0 4px; }
+    .doc .no { text-align: center; color: var(--mute); font-size: 12px; margin-bottom: 16px; }
+    .doc table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    .doc th, .doc td { border: 1px solid #c9d1dd; padding: 6px 8px; text-align: left; }
+    .doc th { background: #f3f5f9; width: 22%; font-weight: 700; }
+    .doc .items th { width: auto; }
+    .doc .r { text-align: right; white-space: nowrap; }
+    .doc .total td { font-weight: 900; background: #fafbfd; }
+    .doc .foot { font-size: 11.5px; color: var(--mute); line-height: 1.6; }
+    .doc .to { font-size: 15px; font-weight: 800; margin-bottom: 10px; }
+    @media print { .layout { display: block; } .side, #resultCard, #formCard { display: none !important; } .doc { border: 0; box-shadow: none; padding: 0; } }
+  </style>
+</head>
+<body class="t-d">
+  <header class="app-head"><div class="in">
+    <a class="home" href="./">← 홈</a>
+    <span class="letter">D</span>
+    <div class="grow"><h1>소화설비 견적 도우미</h1><p>공간 정보를 넣으면 필요한 설비와 견적 범위</p></div>
+  </div></header>
+
+  <main class="wrap">
+    <div class="layout">
+      <!-- ① 공간 정보 -->
+      <section class="card side no-print">
+        <h2><span class="n">1</span>공간 정보</h2>
+        <div class="presets" id="presets"></div>
+        <div class="field"><span>용도</span><div class="chips" id="uses"></div></div>
+        <div class="field"><span>한 층 바닥면적</span>
+          <div class="area-row">
+            <input class="input" id="area" type="number" inputmode="decimal" min="1" value="80">
+            <div class="seg" id="unit"><button data-u="py" class="on">평</button><button data-u="m2">㎡</button></div>
+          </div>
+          <div class="muted" id="areaHint"></div>
+        </div>
+        <div class="num-row">
+          <label class="field"><span>지상 층수</span><div class="stepper"><button data-step="above:-1">−</button><input id="above" type="number" min="1" max="60" value="2"><button data-step="above:1">+</button></div></label>
+          <label class="field"><span>지하 층수</span><div class="stepper"><button data-step="below:-1">−</button><input id="below" type="number" min="0" max="10" value="0"><button data-step="below:1">+</button></div></label>
+          <label class="field"><span>층마다 출입구</span><div class="stepper"><button data-step="exits:-1">−</button><input id="exits" type="number" min="1" max="10" value="2"><button data-step="exits:1">+</button></div></label>
+          <label class="field"><span>조리 공간(주방)</span><div class="stepper"><button data-step="kitchens:-1">−</button><input id="kitchens" type="number" min="0" max="20" value="1"><button data-step="kitchens:1">+</button></div></label>
+          <label class="field"><span>보일러실·전기실</span><div class="stepper"><button data-step="boilers:-1">−</button><input id="boilers" type="number" min="0" max="20" value="0"><button data-step="boilers:1">+</button></div></label>
+        </div>
+        <label class="check"><input type="checkbox" id="windowless"> 창문이 없거나 아주 작은 층이 있다</label>
+        <label class="check"><input type="checkbox" id="fireproof" checked> 콘크리트(내화) 구조 건물이다</label>
+      </section>
+
+      <div>
+        <!-- ② 결과 -->
+        <section class="card no-print" id="resultCard">
+          <h2><span class="n">2</span>필요한 설비와 견적 범위</h2>
+          <div class="sum">
+            <div><div class="lbl">예상 견적(설치비 포함 어림)</div><div class="big-num" id="total">-</div></div>
+            <div><div class="lbl">연면적</div><b id="tArea">-</b></div>
+            <div><div class="lbl">설비 종류</div><b id="tKinds">-</b></div>
+          </div>
+          <div class="sys" id="sys"></div>
+          <div style="overflow-x:auto">
+            <table class="tbl" id="items">
+              <thead><tr><th>설비</th><th class="num">수량</th><th class="num">단가(예시)</th><th class="num">금액 범위</th></tr></thead>
+              <tbody></tbody>
+              <tfoot><tr><td colspan="3">합계</td><td class="num" id="tfoot">-</td></tr></tfoot>
+            </table>
+          </div>
+          <div id="notes"></div>
+          <p class="note" style="margin:12px 0 0">⚠ 기준 면적·단가는 팀이 정한 <b>예시 값</b>입니다. <b>실제 견적은 현장 상담이 필요</b>하며, 설치 의무는 소방시설법·화재안전기준으로 확정됩니다.</p>
+        </section>
+
+        <!-- ③ 견적 요청서 -->
+        <section class="card no-print" id="formCard">
+          <h2><span class="n">3</span>견적 요청서</h2>
+          <p class="sub">적은 내용은 이 기기 밖으로 보내지지 않습니다. 인쇄(PDF 저장)하거나 복사해서 전달하세요.</p>
+          <div class="grid2">
+            <label class="field"><span>상호(가게·회사 이름)</span><input class="input" id="fName" placeholder="예: 행복분식"></label>
+            <label class="field"><span>담당자</span><input class="input" id="fWho" placeholder="예: 김민지"></label>
+            <label class="field"><span>연락처</span><input class="input" id="fTel" inputmode="tel" placeholder="예: 010-0000-0000"></label>
+            <label class="field"><span>지역</span><input class="input" id="fAddr" placeholder="예: 광주 북구"></label>
+          </div>
+          <div class="field"><span>희망 시공 시기</span><div class="chips" id="fWhen"></div></div>
+          <label class="field"><span>추가 요청</span><textarea class="input" id="fMemo" placeholder="예: 영업 중이라 밤에 공사 희망"></textarea></label>
+          <div class="row">
+            <button class="btn primary" id="btnPrint">🖨 인쇄 · PDF 저장</button>
+            <button class="btn" id="btnCopy">📋 내용 복사</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 class="no-print" style="margin-bottom:12px">📄 미리보기</h2>
+          <div class="doc" id="doc"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="js/quote.js"></script>
+</body>
+</html>

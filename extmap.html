@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>B · 건물별 소화기 위치·교체일 지도</title>
+  <link rel="stylesheet" href="css/kit.css">
+  <style>
+    .top { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .stat { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+    .stat .s { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-size: 13px; font-weight: 700; color: var(--ink2); }
+    .stat .s b { font-size: 17px; margin-left: 4px; }
+    .stat .s.red b { color: var(--red); }
+    .layout { display: grid; grid-template-columns: 1fr 320px; gap: 14px; align-items: start; }
+    @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+    .mapbox { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 10px; position: relative; }
+    .mapbox svg { width: 100%; height: auto; display: block; touch-action: manipulation; }
+    .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink2); padding: 6px 4px 0; }
+    .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
+    .sample { position: absolute; top: 14px; right: 14px; }
+    .ext { cursor: pointer; }
+    .ext:hover circle.dot { stroke-width: .35; }
+    .pulse { animation: pulse 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    @keyframes pulse { 50% { opacity: .25; transform: scale(1.6); } }
+    .detail dl { display: grid; grid-template-columns: 92px 1fr; gap: 6px 10px; margin: 10px 0 14px; font-size: 14px; }
+    .detail dt { color: var(--mute); }
+    .detail dd { margin: 0; font-weight: 700; }
+    .dday { display: inline-block; padding: 3px 10px; border-radius: 8px; font-weight: 900; font-size: 15px; }
+    .dday.red { background: var(--red); color: #fff; }
+    .dday.amber { background: var(--amber-bg); color: var(--amber); }
+    .dday.green { background: var(--green-bg); color: var(--green); }
+    .list { max-height: 520px; overflow: auto; margin: 0 -4px; }
+    .li { display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: center; padding: 9px 8px; border-radius: 10px; cursor: pointer; }
+    .li:hover, .li.on { background: #f3f5f9; }
+    .li i { width: 12px; height: 12px; border-radius: 50%; }
+    .li .nm { font-weight: 800; font-size: 14px; }
+    .li .sub2 { color: var(--mute); font-size: 12px; }
+  </style>
+</head>
+<body class="t-b">
+  <header class="app-head"><div class="in">
+    <a class="home" href="./">← 홈</a>
+    <span class="letter">B</span>
+    <div class="grow"><h1>건물별 소화기 위치·교체일 지도</h1><p>점을 누르면 종류·설치일·교체 예정일</p></div>
+  </div></header>
+
+  <main class="wrap">
+    <div class="top">
+      <div class="seg" id="floors"></div>
+      <div class="seg" id="filter"><button data-f="all" class="on">전체</button><button data-f="soon">교체 임박만</button></div>
+      <div class="stat" id="stat"></div>
+    </div>
+    <div class="layout">
+      <div>
+        <div class="mapbox">
+          <span class="tag amber sample">예시 데이터</span>
+          <svg id="map"></svg>
+          <div class="legend">
+            <span><i style="background:#dc2626"></i>30일 안 교체(지난 것 포함)</span>
+            <span><i style="background:#f59e0b"></i>90일 안</span>
+            <span><i style="background:#16a34a"></i>여유 있음</span>
+            <span><i style="background:#16a34a;border-radius:2px"></i>비상구</span>
+          </div>
+        </div>
+      </div>
+      <div>
+        <section class="card detail" id="detail"></section>
+        <section class="card">
+          <h2>🔔 교체 임박 목록</h2>
+          <div class="list" id="soonList"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <div class="toast" id="toast" hidden></div>
+  <script type="module" src="js/extmap.js"></script>
+</body>
+</html>

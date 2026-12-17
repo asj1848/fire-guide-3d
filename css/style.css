@@ -220,5 +220,7 @@ button { font-family: inherit; }
   .busy, .toast { max-width: calc(100vw - 330px); }
 }
 .sec-h b { white-space: nowrap; }
+.home-btn { flex: none; padding: 7px 11px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--text); font-size: 13px; font-weight: 800; text-decoration: none; white-space: nowrap; }
+.home-btn:hover { background: rgba(255,255,255,.16); }
 .langs button { white-space: nowrap; }
 @media (max-width: 1100px) { .langs button { font-size: 10.5px; padding: 3px 5px; } }
