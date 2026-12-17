@@ -1,5 +1,6 @@
 // 주제 D · 소화설비 견적 도우미 화면
 import { USES, PYEONG, estimate, fmtArea, won } from './quote-rules.js';
+import { initAI } from './quote-ai.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -10,7 +11,7 @@ const PRESETS = [
   { label: '7층 사무실 250평', use: 'office', area: 250, unit: 'py', above: 7, below: 1, exits: 2, kitchens: 0, boilers: 1 },
   { label: '공장 1,500㎡', use: 'factory', area: 1500, unit: 'm2', above: 1, below: 0, exits: 3, kitchens: 0, boilers: 1 },
 ];
-const S = { use: 'food', unit: 'py', when: WHEN[1], last: null };
+const S = { use: 'food', unit: 'py', when: WHEN[1], last: null, ai: null };
 
 // ---- 입력 만들기
 $('uses').innerHTML = Object.entries(USES).map(([k, u]) => `<button class="chip" data-use="${k}">${u.name}</button>`).join('');
@@ -20,7 +21,7 @@ $('presets').innerHTML = '<span class="muted" style="align-self:center">예시:<
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.use) { S.use = b.dataset.use; $('kitchens').value = USES[S.use].kitchen; update(); }
+  if (b.dataset.use) { S.use = b.dataset.use; $('kitchens').value = USES[S.use].kitchen; unmark($('uses')); update(); }
   else if (b.dataset.u) setUnit(b.dataset.u);
   else if (b.dataset.when) { S.when = b.dataset.when; update(); }
   else if (b.dataset.step) {
@@ -28,10 +29,43 @@ document.addEventListener('click', (e) => {
     const [id, d] = b.dataset.step.split(':');
     const el = $(id);
     el.value = Math.min(+el.max, Math.max(+el.min, (+el.value || 0) + +d));
-    update();
-  } else if (b.dataset.preset) applyPreset(PRESETS[+b.dataset.preset]);
+    unmark(el); update();
+  } else if (b.dataset.preset) { clearMarks(); applyPreset(PRESETS[+b.dataset.preset]); }
 });
-document.querySelectorAll('input, textarea').forEach((el) => el.addEventListener('input', update));
+document.querySelectorAll('input, textarea').forEach((el) => el.addEventListener('input', () => { unmark(el); update(); }));
+
+// ---- AI가 채운 칸 표시(손으로 고치면 표시가 사라진다)
+const holder = (el) => el.closest('.field, .check');
+function mark(el) {
+  const h = holder(el);
+  if (!h || h.classList.contains('ai-filled')) return;
+  h.classList.add('ai-filled');
+  const t = h.querySelector('span');
+  if (t && !t.querySelector('.ai-badge') && !h.classList.contains('check')) t.insertAdjacentHTML('beforeend', '<span class="ai-badge">AI</span>');
+  if (h.classList.contains('check')) h.insertAdjacentHTML('beforeend', '<span class="ai-badge">AI</span>');
+}
+function unmark(el) {
+  const h = holder(el);
+  if (!h) return;
+  h.classList.remove('ai-filled');
+  h.querySelectorAll('.ai-badge').forEach((x) => x.remove());
+}
+function clearMarks() { document.querySelectorAll('.ai-filled').forEach((h) => unmark(h.querySelector('input, .chips') || h)); S.ai = null; }
+
+/** AI(또는 예시 자료)가 읽은 값을 입력칸에 채우고 견적을 다시 계산한다 */
+function applyAI(d, meta) {
+  clearMarks();
+  if (USES[d.use]) { S.use = d.use; mark($('uses')); }
+  if (d.floorArea > 0) { S.unit = 'm2'; $('area').value = Math.round(d.floorArea); mark($('area')); }
+  const setNum = (id, v, min) => { if (Number.isFinite(+v)) { $(id).value = Math.max(min, Math.round(+v)); mark($(id)); } };
+  setNum('above', d.above, 1); setNum('below', d.below, 0); setNum('exits', d.exits, 1);
+  setNum('kitchens', d.kitchens, 0); setNum('boilers', d.boilers, 0); setNum('rooms', d.rooms, 0);
+  if (typeof d.windowless === 'boolean') { $('windowless').checked = d.windowless; mark($('windowless')); }
+  if (typeof d.fireproof === 'boolean') { $('fireproof').checked = d.fireproof; mark($('fireproof')); }
+  if (d.buildingName && !$('fName').value) $('fName').value = d.buildingName;
+  S.ai = meta;
+  update();
+}
 
 function setUnit(u) {
   if (u === S.unit) return;
@@ -43,6 +77,7 @@ function setUnit(u) {
 function applyPreset(p) {
   S.use = p.use; S.unit = p.unit;
   for (const k of ['area', 'above', 'below', 'exits', 'kitchens', 'boilers']) $(k).value = p[k];
+  $('rooms').value = 0;
   $('windowless').checked = false; $('fireproof').checked = true;
   update();
 }
@@ -57,7 +92,7 @@ function update() {
   $('areaHint').textContent = S.unit === 'py' ? `= 약 ${fmtArea(m2)}` : `= 약 ${(m2 / PYEONG).toFixed(1)}평`;
   const r = estimate({
     use: S.use, floorArea: m2, above: +$('above').value, below: +$('below').value,
-    exits: +$('exits').value, kitchens: +$('kitchens').value, boilers: +$('boilers').value,
+    exits: +$('exits').value, kitchens: +$('kitchens').value, boilers: +$('boilers').value, rooms: +$('rooms').value,
     windowless: $('windowless').checked, fireproof: $('fireproof').checked,
   });
   S.last = r;
@@ -101,7 +136,9 @@ function renderDoc(r) {
       <tr><th>연락처</th><td>${blank(f.tel)}</td><th>지역</th><td>${blank(f.addr)}</td></tr>
       <tr><th>용도</th><td>${esc(i.use)}</td><th>희망 시기</th><td>${esc(f.when)}</td></tr>
       <tr><th>규모</th><td colspan="3">한 층 ${fmtArea(i.floorArea)} (약 ${(i.floorArea / PYEONG).toFixed(0)}평) · 지상 ${i.above}층${i.below ? ` · 지하 ${i.below}층` : ''} · 연면적 ${fmtArea(i.totalArea)}</td></tr>
-      <tr><th>특이 사항</th><td colspan="3">${[i.fireproof ? '내화 구조' : '비내화 구조', i.windowless ? '창문 없는 층 있음' : '', i.kitchens ? `주방 ${i.kitchens}곳` : '', i.boilers ? `보일러·전기실 ${i.boilers}곳` : '', `층마다 출입구 ${i.exits}곳`].filter(Boolean).join(' · ')}</td></tr>
+      <tr><th>특이 사항</th><td colspan="3">${[i.fireproof ? '내화 구조' : '비내화 구조', i.windowless ? '창문 없는 층 있음' : '', i.kitchens ? `주방 ${i.kitchens}곳` : '', i.boilers ? `보일러·전기실 ${i.boilers}곳` : '', `층마다 출입구 ${i.exits}곳`, i.rooms ? `한 층 방 ${i.rooms}개` : ''].filter(Boolean).join(' · ')}</td></tr>
+      ${S.ai ? `<tr><th>근거 자료</th><td colspan="3">${esc(S.ai.docs.join(', ') || '첨부 자료')} — ${S.ai.source === 'ai' ? 'AI 자동 분석 후 확인' : '예시 자료 값'}</td></tr>` : ''}
+      ${S.ai?.missing?.length ? `<tr><th>현장 확인</th><td colspan="3">${S.ai.missing.map(esc).join(' · ')}</td></tr>` : ''}
     </table>
     <table class="items">
       <tr><th style="width:44%">설비(자동 계산)</th><th class="r">수량</th><th class="r">예상 금액</th></tr>
@@ -139,3 +176,4 @@ $('btnCopy').onclick = async () => {
 };
 
 update();
+initAI({ onApply: applyAI });

@@ -16,7 +16,7 @@ const log = (e) => listeners.forEach((f) => f(e));
 let serverless = false;
 export function setServerless(v) { serverless = !!v; }
 
-export async function callAI(task, input, fallback, { image = null, timeoutMs = 30000 } = {}) {
+export async function callAI(task, input, fallback, { image = null, files = undefined, timeoutMs = 30000 } = {}) {
   const t0 = performance.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -25,7 +25,7 @@ export async function callAI(task, input, fallback, { image = null, timeoutMs = 
   else try {
     const res = await fetch('/api/ai', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ task, input, image }), signal: ctrl.signal,
+      body: JSON.stringify({ task, input, image, files }), signal: ctrl.signal,
     });
     out = await res.json();
   } catch (e) {

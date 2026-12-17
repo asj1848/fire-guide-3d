@@ -70,6 +70,8 @@ export function estimate(q) {
   const kitchens = Math.max(0, Math.round(q.kitchens ?? u.kitchen));
   const boilers = Math.max(0, Math.round(q.boilers || 0));
   const exits = Math.max(1, Math.round(q.exits || 2));
+  const rooms = Math.max(0, Math.round(q.rooms || 0)); // 한 층 방 수(도면에서 읽으면 감지기 수에 반영)
+  const perRoom = (byArea) => Math.max(byArea, rooms);
   const items = [];
   const add = (key, name, qty, why, need = '필수') => {
     if (qty <= 0) return;
@@ -96,14 +98,14 @@ export function estimate(q) {
   const needAlarm = !needDetect && (total >= RULE.alarmArea || (risky && A >= RULE.alarmBasement));
   if (needDetect) {
     const why = above >= RULE.allFloors ? `${RULE.allFloors}층 이상 건물 — 전 층` : `연면적 ${fmtArea(total)} ≥ ${u.detect}㎡`;
-    add('detector', '화재 감지기(연기·열)', ceil(A / RULE.detectorArea) * floors, `자동화재탐지설비 · ${why}`);
+    add('detector', '화재 감지기(연기·열)', perRoom(ceil(A / RULE.detectorArea)) * floors, `자동화재탐지설비 · ${why}${rooms ? ` · 방 ${rooms}개 반영` : ''}`);
     add('receiver', '수신기(화재 표시반)', 1, '감지기 신호를 모아 어느 층인지 보여 줌');
     add('callPoint', '발신기 세트(버튼·경종·표시등)', Math.max(1, ceil(A / 1000)) * floors, '층마다 — 사람이 직접 누르는 화재 버튼');
   } else if (needAlarm) {
     add('alarmSet', '비상경보설비(버튼·벨) 세트', floors, risky && total < RULE.alarmArea ? `지하층·창문 없는 층 바닥 ${RULE.alarmBasement}㎡ 이상` : `연면적 ${RULE.alarmArea}㎡ 이상`);
-    add('single', '단독경보형 감지기', Math.max(1, ceil(A / RULE.singleDetectorArea)) * floors, '방마다 하나 — 스스로 울리는 감지기', '권장');
+    add('single', '단독경보형 감지기', perRoom(Math.max(1, ceil(A / RULE.singleDetectorArea))) * floors, '방마다 하나 — 스스로 울리는 감지기', '권장');
   } else {
-    add('single', '단독경보형 감지기', Math.max(1, ceil(A / RULE.singleDetectorArea)) * floors, '작은 건물 — 방마다 스스로 울리는 감지기');
+    add('single', '단독경보형 감지기', perRoom(Math.max(1, ceil(A / RULE.singleDetectorArea))) * floors, '작은 건물 — 방마다 스스로 울리는 감지기');
   }
 
   // 5) 피난: 유도등, 비상조명등
@@ -133,7 +135,7 @@ export function estimate(q) {
   if (below > 0) notes.push('지하층은 환기·배연 설비가 추가로 필요할 수 있습니다.');
   return {
     items, total: sum,
-    info: { use: u.name, floorArea: A, above, below, floors, totalArea: total, windowless: !!q.windowless, kitchens, boilers, exits, fireproof: q.fireproof !== false },
+    info: { use: u.name, floorArea: A, above, below, floors, totalArea: total, windowless: !!q.windowless, kitchens, boilers, exits, rooms, fireproof: q.fireproof !== false },
     systems: { detect: needDetect, alarm: needAlarm, hydrant: needHydrant, sprinkler: needSprinkler },
     notes,
   };

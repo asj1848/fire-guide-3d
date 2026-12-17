@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="620" viewBox="0 0 760 620" font-family="Malgun Gothic, Apple SD Gothic Neo, Noto Sans KR, sans-serif">
+  <rect width="760" height="620" fill="#fff"/>
+  <text x="380" y="300" font-size="64" font-weight="900" fill="#e11d48" fill-opacity=".08" text-anchor="middle" transform="rotate(-24 380 300)">예시 자료 · 실제 문서 아님</text>
+  <text x="380" y="52" font-size="24" font-weight="800" fill="#111" text-anchor="middle" letter-spacing="4">건축물 현황(예시)</text>
+  <text x="380" y="76" font-size="12" fill="#667" text-anchor="middle">건축물대장 내용을 요약한 시연용 가상 자료입니다</text>
+  <g font-size="14" fill="#111" stroke="#333" stroke-width="1">
+    <!-- 기본 정보 표: 4행 × (제목, 값, 제목, 값) -->
+    <rect x="40" y="96" width="680" height="168" fill="none"/>
+    <line x1="40" y1="138" x2="720" y2="138"/><line x1="40" y1="180" x2="720" y2="180"/><line x1="40" y1="222" x2="720" y2="222"/>
+    <line x1="160" y1="96" x2="160" y2="264"/><line x1="380" y1="96" x2="380" y2="264"/><line x1="500" y1="96" x2="500" y2="264"/>
+  </g>
+  <g font-size="14" fill="#111">
+    <g fill="#f3f5f9"><rect x="41" y="97" width="118" height="166"/><rect x="381" y="97" width="118" height="166"/></g>
+    <text x="100" y="123" text-anchor="middle" font-weight="700">건물 이름</text><text x="172" y="123">한빛빌딩(예시)</text>
+    <text x="440" y="123" text-anchor="middle" font-weight="700">대지 위치</text><text x="512" y="123">광주광역시 ○○구 (가상)</text>
+    <text x="100" y="165" text-anchor="middle" font-weight="700">주용도</text><text x="172" y="165">교육연구시설(학원)</text>
+    <text x="440" y="165" text-anchor="middle" font-weight="700">구조</text><text x="512" y="165">철근콘크리트구조</text>
+    <text x="100" y="207" text-anchor="middle" font-weight="700">층수</text><text x="172" y="207">지하 1층 / 지상 4층</text>
+    <text x="440" y="207" text-anchor="middle" font-weight="700">연면적</text><text x="512" y="207" font-weight="700">1,200.00㎡</text>
+    <text x="100" y="249" text-anchor="middle" font-weight="700">건축면적</text><text x="172" y="249">240.00㎡</text>
+    <text x="440" y="249" text-anchor="middle" font-weight="700">승강기</text><text x="512" y="249">없음</text>
+  </g>
+  <text x="40" y="306" font-size="16" font-weight="800" fill="#111">층별 현황</text>
+  <g font-size="14" fill="#111" stroke="#333" stroke-width="1">
+    <rect x="40" y="318" width="680" height="240" fill="none"/>
+    <line x1="40" y1="358" x2="720" y2="358"/><line x1="40" y1="398" x2="720" y2="398"/><line x1="40" y1="438" x2="720" y2="438"/><line x1="40" y1="478" x2="720" y2="478"/><line x1="40" y1="518" x2="720" y2="518"/>
+    <line x1="160" y1="318" x2="160" y2="558"/><line x1="300" y1="318" x2="300" y2="558"/><line x1="460" y1="318" x2="460" y2="558"/>
+  </g>
+  <g font-size="14" fill="#111">
+    <rect x="41" y="319" width="678" height="38" fill="#f3f5f9"/>
+    <text x="100" y="343" text-anchor="middle" font-weight="700">층</text><text x="230" y="343" text-anchor="middle" font-weight="700">면적(㎡)</text>
+    <text x="380" y="343" text-anchor="middle" font-weight="700">구조</text><text x="590" y="343" text-anchor="middle" font-weight="700">용도</text>
+    <text x="100" y="383" text-anchor="middle">지하 1층</text><text x="230" y="383" text-anchor="middle">240.00</text><text x="380" y="383" text-anchor="middle">철근콘크리트</text><text x="590" y="383" text-anchor="middle">주차장·기계실(보일러)</text>
+    <text x="100" y="423" text-anchor="middle">1층</text><text x="230" y="423" text-anchor="middle">240.00</text><text x="380" y="423" text-anchor="middle">철근콘크리트</text><text x="590" y="423" text-anchor="middle">제1종근린생활시설(소매점)</text>
+    <text x="100" y="463" text-anchor="middle">2층</text><text x="230" y="463" text-anchor="middle">240.00</text><text x="380" y="463" text-anchor="middle">철근콘크리트</text><text x="590" y="463" text-anchor="middle">교육연구시설(학원)</text>
+    <text x="100" y="503" text-anchor="middle">3층</text><text x="230" y="503" text-anchor="middle">240.00</text><text x="380" y="503" text-anchor="middle">철근콘크리트</text><text x="590" y="503" text-anchor="middle">교육연구시설(학원)</text>
+    <text x="100" y="543" text-anchor="middle">4층</text><text x="230" y="543" text-anchor="middle">240.00</text><text x="380" y="543" text-anchor="middle">철근콘크리트</text><text x="590" y="543" text-anchor="middle">교육연구시설(학원)</text>
+  </g>
+  <text x="380" y="596" font-size="12" font-weight="700" fill="#b42318" text-anchor="middle">예시 자료 · 가상 건물 (실제 건축물대장이 아닙니다)</text>
+</svg>
