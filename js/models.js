@@ -1,7 +1,7 @@
 // 공장 설비 3D 모델(직접 만든 단순 도형 조합). 각 함수는 바닥 중심이 원점인 Group을 돌려준다.
 // 길이 방향은 x(L), 폭은 z(D). 배치도에서 d > w면 factory3d가 90° 돌린다.
 import * as THREE from 'three';
-import * as TX from './textures.js?v=a4f75908';
+import * as TX from './textures.js?v=34e3a6a2';
 
 const M = {};
 function mat(key, make) { return M[key] || (M[key] = make()); }

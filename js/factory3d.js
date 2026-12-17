@@ -1,8 +1,8 @@
 // 배치도(layout) → 3D 공장 전체를 자동으로 만든다.
 // 루트 그룹을 (-W/2, 0, -D/2)로 옮겨서, 안쪽은 배치도 좌표(x, z)를 그대로 쓴다.
 import * as THREE from 'three';
-import * as TX from './textures.js?v=a4f75908';
-import * as MD from './models.js?v=a4f75908';
+import * as TX from './textures.js?v=34e3a6a2';
+import * as MD from './models.js?v=34e3a6a2';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const YARD = 16;

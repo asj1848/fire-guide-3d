@@ -1,7 +1,8 @@
 // 현장(건물) 대장 — 층·구역·구역별 소방설비를 한곳에 모은다(예시 데이터).
 // 구역마다 QR을 붙이고, QR 주소 zone.html?z=<구역 id> 로 들어오면 A(점검)·B(소화기)·C(대피)·D(견적)가
 // 이 대장을 보고 건물·구역·설비를 자동으로 채운다.
-import { defaultLayout } from './layout.js?v=a4f75908';
+import { defaultLayout, buildGrid, autoPlaceQR, nearestFree } from './layout.js?v=34e3a6a2';
+import { computeField, findRoute, assemblyFor } from './route.js?v=34e3a6a2';
 
 export const SITE_NAME = '동양하이테크 1공장(예시)';
 
@@ -27,6 +28,9 @@ const F2 = {
     { x: 30, z: 3.5, w: 4, d: 1.6, name: '회의 테이블' }, { x: 37, z: 2, w: 3.6, d: 1, name: '배전반' },
     { x: 6, z: 12.5, w: 4, d: 1.4, name: '테이블' }, { x: 16, z: 15.4, w: 6, d: 0.6 }, { x: 36, z: 12.5, w: 0.8, d: 5 },
   ],
+  // 방마다 복도로 나가는 문(위쪽 방은 z=7 벽, 아래쪽 방은 z=9 벽)
+  doors: [[7, 7], [20, 7], [30, 7], [37, 7], [6, 9], [16, 9], [23, 9], [29, 9], [36, 9]].map(([x, z]) => ({ x, z })),
+  shutters: [],
   safety: [{ type: 'alarm', x: 13, z: 7.4 }, { type: 'hydrant', x: 27, z: 8.6 }],
   exits: [{ id: 'S1', name: '계단실', x: 29, z: 13.5 }, { id: 'S2', name: '서쪽 비상계단', x: 0, z: 8 }],
 };
@@ -111,6 +115,36 @@ export const ZONES = FLOORS.flatMap((fl, f) => fl.zones.map((zn, i) => {
   };
 }));
 export const zoneById = (id) => ZONES.find((z) => z.id === id) || null;
+/** 구역의 출발 안내판(QR): 그 구역 안에 있는 것 중 구역 가운데에 가장 가까운 것(없으면 전체에서) — 3D 관제와 구역 화면이 같은 점에서 출발 */
+export function zoneQR(z, qrs) {
+  if (!qrs?.length) return null;
+  const cx = z.x + z.w / 2, cz = z.z + z.d / 2;
+  const inZone = qrs.filter((q) => q.zone === z.name);
+  const pool = inZone.length ? inZone : qrs;
+  return pool.reduce((b, q) => (Math.hypot(q.x - cx, q.z - cz) < Math.hypot(b.x - cx, b.z - cz) ? q : b));
+}
+
+/**
+ * 구역에서 실제로 걸어서 가는 대피 방향(벽·문·설비를 피한 길, 3D 관제와 같은 계산).
+ * @returns {{exits:{id,name,d}[], assembly:object|null}} exits[0]은 3D가 안내하는 비상구, exits[1]은 다른 길
+ */
+const grids = [];
+let qr1F = null;
+export function zoneEvac(z) {
+  const fl = FLOORS[z.floor];
+  const g = (grids[z.floor] ||= buildGrid(fl));
+  let p = { x: z.x + z.w / 2, z: z.z + z.d / 2 };
+  if (z.floor === 0) p = zoneQR(z, (qr1F ||= fl.qr?.length ? fl.qr : autoPlaceQR(fl, g))) || p;
+  const best = findRoute(g, fl, computeField(g, fl, []), p.x, p.z);
+  const s = nearestFree(g, p.x, p.z);
+  const i = s ? s[1] * g.cols + s[0] : -1;
+  const exits = fl.exits
+    .map((e) => ({ id: e.id, name: e.name, d: best.ok && best.exit.id === e.id ? best.length : i < 0 ? Infinity : computeField(g, fl, [], { metric: true, sources: [e] }).dist[i] }))
+    .filter((e) => Number.isFinite(e.d))
+    .sort((a, b) => (best.ok && a.id === best.exit.id ? -1 : best.ok && b.id === best.exit.id ? 1 : a.d - b.d));
+  return { exits: exits.slice(0, 2), assembly: best.ok && fl.assembly?.length ? assemblyFor(fl, best.exit) : null };
+}
+
 /** 주소창의 ?zone= 또는 ?z= 값으로 구역 찾기 */
 export function zoneFromURL() {
   const p = new URLSearchParams(location.search);

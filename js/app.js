@@ -1,17 +1,17 @@
 // 관제 화면: 도면 인식 → 3D 생성 → 감지기·QR 배치 → 안전 점검 → [화재 감지 → AI 판단 → 직원 앱 알림 → 위치별 AI 대피 안내]
 import * as THREE from 'three';
-import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=a4f75908';
-import { computeField, findRoute, assemblyFor, outdoorPath, inspectMetrics, WALK_MPS } from './route.js?v=a4f75908';
-import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=a4f75908';
-import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=a4f75908';
-import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=a4f75908';
-import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=a4f75908';
-import { createViewer } from './viewer.js?v=a4f75908';
-import { buildFactory } from './factory3d.js?v=a4f75908';
-import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=a4f75908';
-import { drawPlan } from './plan2d.js?v=a4f75908';
-import { qrCanvas } from './textures.js?v=a4f75908';
-import { zoneById } from './site.js?v=a4f75908';
+import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=34e3a6a2';
+import { computeField, findRoute, assemblyFor, outdoorPath, inspectMetrics, WALK_MPS } from './route.js?v=34e3a6a2';
+import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=34e3a6a2';
+import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=34e3a6a2';
+import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=34e3a6a2';
+import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=34e3a6a2';
+import { createViewer } from './viewer.js?v=34e3a6a2';
+import { buildFactory } from './factory3d.js?v=34e3a6a2';
+import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=34e3a6a2';
+import { drawPlan } from './plan2d.js?v=34e3a6a2';
+import { qrCanvas } from './textures.js?v=34e3a6a2';
+import { zoneById, zoneQR } from './site.js?v=34e3a6a2';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -86,11 +86,8 @@ async function init() {
 /** 구역 QR(fire.html?zone=Z1-05)로 들어왔으면 그 구역에 있는(없으면 가장 가까운) 안내판에서 출발 */
 function startQRFromURL() {
   const z = zoneById(new URLSearchParams(location.search).get('zone') || '');
-  if (!z || z.floor !== 0 || !S.layout.qr.length) return null;
-  const cx = z.x + z.w / 2, cz = z.z + z.d / 2;
-  const inZone = S.layout.qr.filter((q) => q.zone === z.name);
-  const pool = inZone.length ? inZone : S.layout.qr;
-  return pool.reduce((b, q) => (Math.hypot(q.x - cx, q.z - cz) < Math.hypot(b.x - cx, b.z - cz) ? q : b)).id;
+  if (!z || z.floor !== 0) return null;
+  return zoneQR(z, S.layout.qr)?.id || null;
 }
 
 // ---------------- ②③ 배치도 → 3D + 감지기 + QR ----------------

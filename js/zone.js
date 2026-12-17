@@ -1,8 +1,8 @@
 // 구역 QR 화면: zone.html?z=Z1-05 — 벽에 붙은 QR을 찍으면 열린다.
 // 이 구역의 설비·점검 상태·소화기 교체일·대피 방향을 자동으로 모아 보여 주고, 각 기능으로 구역 정보를 넘긴다.
-import { SITE_NAME, FLOORS, ZONES, EXT, zoneFromURL, zoneEquipment, extInfo, extOverrides, TODAY, iso } from './site.js?v=a4f75908';
-import { itemsFor, loadRecords, openIssues } from './checklist.js?v=a4f75908';
-import { ensureMe, mountMeChip } from './me.js?v=a4f75908';
+import { SITE_NAME, FLOORS, ZONES, EXT, zoneFromURL, zoneEvac, zoneEquipment, extInfo, extOverrides, TODAY, iso } from './site.js?v=34e3a6a2';
+import { itemsFor, loadRecords, openIssues } from './checklist.js?v=34e3a6a2';
+import { ensureMe, mountMeChip } from './me.js?v=34e3a6a2';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -24,11 +24,6 @@ if (!z) {
   ensureMe(); // 처음 찍은 휴대폰이면 작업자 등록 창
 }
 
-function nearestExits(zone) {
-  const fl = FLOORS[zone.floor];
-  const cx = zone.x + zone.w / 2, cz = zone.z + zone.d / 2;
-  return fl.exits.map((e) => ({ ...e, d: Math.hypot(e.x - cx, e.z - cz) })).sort((a, b) => a.d - b.d).slice(0, 2);
-}
 
 function render() {
   document.title = `${z.name} · 구역 QR`;
@@ -42,7 +37,9 @@ function render() {
   const exts = EXT.filter((e) => e.zoneId === z.id).map((e) => ({ e, i: extInfo(e, ov) })).sort((a, b) => a.i.n - b.i.n);
   const soon = exts.filter((x) => x.i.n <= 30);
   const nItems = itemsFor(z).length;
-  const near = nearestExits(z);
+  const ev = zoneEvac(z);
+  const [go, alt] = ev.exits;
+  const exitTxt = (e) => `<b>${esc(e.id)} ${esc(e.name)}</b> (걸어서 약 ${Math.round(e.d)}m)`;
 
   const alerts = [
     !doneThisMonth && `<div class="warn-box">🗓 이번 달 이 구역 자체점검이 아직 없습니다.</div>`,
@@ -76,7 +73,7 @@ function render() {
       </div>
       <div class="act a-c">
         <h3><span class="L">C</span>대피 방향</h3>
-        <div class="st">가장 가까운 비상구: ${near.map((e) => `<b>${esc(e.id)} ${esc(e.name)}</b> (약 ${Math.round(e.d)}m)`).join(', ')}<br>불이 나면 엘리베이터 금지 · 낮은 자세로</div>
+        <div class="st">${go ? `🚪 ${exitTxt(go)}로 나가세요${ev.assembly ? `<br>⛳ 밖에서는 <b>${esc(ev.assembly.name)}</b>` : ''}${alt ? `<br>막혔을 때: ${exitTxt(alt)}` : ''}` : '비상구 정보가 없습니다.'}<br>불이 나면 엘리베이터 금지 · 낮은 자세로</div>
         ${z.floor === 0 ? `<a class="btn" href="fire.html?zone=${z.id}">🔥 3D 대피 경로 보기</a>` : '<span class="muted">2층은 계단으로 1층에 내려가 대피합니다.</span>'}
       </div>
       <div class="act a-d">

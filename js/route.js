@@ -1,7 +1,7 @@
 // 경로 계산(AI 아님, 항상 같은 정답): 다익스트라(Dijkstra, 가까운 칸부터 넓혀 가며 최단거리 찾기)
 // 모든 비상구에서 동시에 거꾸로 퍼져 나가 "각 칸 → 가장 가까운 비상구까지 비용"을 한 번에 구한다.
 // 불난 곳은 막고, 연기 구역은 비싸게 만들어 돌아가게 한다.
-import { toCell, cellCenter, nearestFree, landmarkNear, zoneAt } from './layout.js?v=a4f75908';
+import { toCell, cellCenter, nearestFree, landmarkNear, zoneAt } from './layout.js?v=34e3a6a2';
 
 export const WALK_MPS = 1.2; // 대피 보행 속도 가정(1.2 m/s)
 export const SMOKE_EXTRA = 5; // 연기 구역 반경 = 불 반경 + 5m
