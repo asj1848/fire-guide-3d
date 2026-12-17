@@ -1,7 +1,7 @@
 // 효과: 불·연기(Three.js Points 입자), 대피 경로 리본(흐르는 화살표), 비상구 빛기둥, 걷는 작업자
 import * as THREE from 'three';
-import * as TX from './textures.js?v=2f26cb03';
-import { worker } from './models.js?v=2f26cb03';
+import * as TX from './textures.js?v=a4f75908';
+import { worker } from './models.js?v=a4f75908';
 
 // ---------------- 불 + 연기 ----------------
 export class FireFX {
@@ -197,7 +197,7 @@ export class RouteFX {
     if (main) this.group.add(main);
     // 비상구 → 집결지(밖, 점선 느낌으로 얇게)
     if (assembly) {
-      const out = this.ribbon([[route.exit.x, route.exit.z], [assembly.x, assembly.z]], { width: 0.6, color: '#9fffd0', opacity: 0.8, speed: 1.2 });
+      const out = this.ribbon(assembly.path || [[route.exit.x, route.exit.z], [assembly.x, assembly.z]], { width: 0.6, color: '#9fffd0', opacity: 0.8, speed: 1.2 });
       if (out) this.group.add(out);
     }
     // 출발점 표시(맥박 원 + 기둥)

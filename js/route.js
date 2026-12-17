@@ -1,7 +1,7 @@
 // 경로 계산(AI 아님, 항상 같은 정답): 다익스트라(Dijkstra, 가까운 칸부터 넓혀 가며 최단거리 찾기)
 // 모든 비상구에서 동시에 거꾸로 퍼져 나가 "각 칸 → 가장 가까운 비상구까지 비용"을 한 번에 구한다.
 // 불난 곳은 막고, 연기 구역은 비싸게 만들어 돌아가게 한다.
-import { toCell, cellCenter, nearestFree, landmarkNear, zoneAt } from './layout.js?v=2f26cb03';
+import { toCell, cellCenter, nearestFree, landmarkNear, zoneAt } from './layout.js?v=a4f75908';
 
 export const WALK_MPS = 1.2; // 대피 보행 속도 가정(1.2 m/s)
 export const SMOKE_EXTRA = 5; // 연기 구역 반경 = 불 반경 + 5m
@@ -315,14 +315,59 @@ export function angleBetween(ax, az, bx, bz) {
   return (Math.atan2(cross, dot) * 180) / Math.PI;
 }
 
-/** 비상구 → 가장 가까운 집결지 */
+/** 비상구 → 건물 밖으로 걸어서 가장 가까운 집결지 */
 export function assemblyFor(layout, exit) {
   let best = layout.assembly[0], bd = Infinity;
   for (const a of layout.assembly) {
-    const d = Math.hypot(a.x - exit.x, a.z - exit.z);
+    const d = pathLength(outdoorPath(layout, exit, a));
     if (d < bd) { bd = d; best = a; }
   }
   return best;
+}
+const pathLength = (p) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
+
+/**
+ * 비상구 → 집결지까지 건물 밖으로 걷는 길.
+ * 문을 나와 바깥으로 몇 걸음 나간 뒤, 건물 둘레(벽에서 margin만큼 떨어진 사각형)를 따라 짧은 쪽으로 돌아서 집결지로 간다.
+ * (직선으로 가면 옆문·뒷문에서 나온 사람이 건물 안을 가로질러 버린다)
+ * @returns {Array<[x,z]>} 비상구 지점부터 집결지까지
+ */
+export function outdoorPath(layout, exit, asm, margin = 3) {
+  const W = layout.width, D = layout.depth;
+  const x0 = -margin, z0 = -margin, x1 = W + margin, z1 = D + margin;
+  // 비상구가 붙은 벽(가장 가까운 바깥 벽)으로 바깥 방향을 정한다
+  const sides = [['W', exit.x], ['E', W - exit.x], ['N', exit.z], ['S', D - exit.z]].sort((a, b) => a[1] - b[1]);
+  const side = sides[0][0];
+  const clampX = (x) => Math.min(x1, Math.max(x0, x)), clampZ = (z) => Math.min(z1, Math.max(z0, z));
+  const out = side === 'W' ? [x0, clampZ(exit.z)] : side === 'E' ? [x1, clampZ(exit.z)] : side === 'N' ? [clampX(exit.x), z0] : [clampX(exit.x), z1];
+  const path = [[exit.x, exit.z], out];
+  // 집결지가 둘레 사각형 안쪽(건물에 바짝 붙음)이면 그냥 바로 간다
+  if (asm.x > x0 && asm.x < x1 && asm.z > z0 && asm.z < z1) { path.push([asm.x, asm.z]); return path; }
+  // 둘레를 한 줄로 편 좌표 t: 왼쪽 위 → 오른쪽 위 → 오른쪽 아래 → 왼쪽 아래
+  const w = x1 - x0, d = z1 - z0, P = 2 * (w + d);
+  const toT = ([x, z]) => {
+    if (Math.abs(z - z0) < 1e-6) return x - x0;
+    if (Math.abs(x - x1) < 1e-6) return w + (z - z0);
+    if (Math.abs(z - z1) < 1e-6) return w + d + (x1 - x);
+    return 2 * w + d + (z1 - z);
+  };
+  const corners = [[w, [x1, z0]], [w + d, [x1, z1]], [2 * w + d, [x0, z1]], [P, [x0, z0]]];
+  const target = [clampX(asm.x), clampZ(asm.z)]; // 둘레에서 집결지에 가장 가까운 점
+  const ta = toT(out), tb = toT(target);
+  const fwd = ((tb - ta) % P + P) % P;
+  const dir = fwd <= P - fwd ? 1 : -1;
+  const len = dir > 0 ? fwd : P - fwd;
+  // 지나가는 모서리를 순서대로 넣는다
+  const pass = [];
+  for (const [t, pt] of [...corners, ...corners.map(([t2, p2]) => [t2 + P, p2])]) {
+    const rel = dir > 0 ? t - ta : ta - (t - P);
+    if (rel > 1e-6 && rel < len - 1e-6) pass.push([rel, pt]);
+  }
+  pass.sort((a, b) => a[0] - b[0]);
+  for (const [, pt] of pass) path.push(pt);
+  if (Math.hypot(target[0] - out[0], target[1] - out[1]) > 1e-6) path.push(target);
+  path.push([asm.x, asm.z]);
+  return path;
 }
 
 /**

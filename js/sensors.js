@@ -1,6 +1,6 @@
 // 화재감지기(연기+열 복합형) 시뮬레이션과 규칙 판단(AI 예비).
 // 시스템은 "진짜 불 위치"를 모른다 — 감지기 숫자만 보고 불 위치를 추정한다.
-import { zoneAt } from './layout.js?v=2f26cb03';
+import { zoneAt } from './layout.js?v=a4f75908';
 
 export const LIMITS = { heatWarn: 45, heatAlarm: 57, smokeWarn: 4, smokeAlarm: 10 }; // ℃, %/m(감광률) — 시연용 가정 기준
 

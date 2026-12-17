@@ -1,5 +1,5 @@
 // 배치도 → 2D 평면도(설계 도면처럼). "샘플 도면"으로 AI 인식을 시연할 때 쓴다.
-import { OBJECT_TYPES } from './layout.js?v=2f26cb03';
+import { OBJECT_TYPES } from './layout.js?v=a4f75908';
 
 const FONT = '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif';
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>구역 QR 스티커 인쇄</title>
-  <link rel="stylesheet" href="css/kit.css?v=2f26cb03">
+  <link rel="stylesheet" href="css/kit.css?v=a4f75908">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <style>
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
@@ -40,7 +40,7 @@
     <div class="grid" id="grid"></div>
   </main>
   <script type="module">
-    import { FLOORS, ZONES, SITE_NAME, zoneEquipment } from './js/site.js?v=2f26cb03';
+    import { FLOORS, ZONES, SITE_NAME, zoneEquipment } from './js/site.js?v=a4f75908';
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const base = new URL('zone.html', location.href).href.split('?')[0];

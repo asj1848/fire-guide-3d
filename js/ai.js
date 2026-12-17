@@ -1,7 +1,7 @@
 // 브라우저 → 서버(/api/ai) → Claude. 실패하면 예비(규칙) 결과로 바로 바꾼다.
 // 결과: {data, source:'ai'|'rule', reason, ms}
 // 서버는 둘 중 하나: 같은 주소의 로컬 서버(npm start) 또는 웹 링크용 AI 서버(config.js의 AI_BASE, Cloudflare Workers).
-import { AI_BASE } from './config.js?v=2f26cb03';
+import { AI_BASE } from './config.js?v=a4f75908';
 
 const REASON_KO = {
   no_key: '키·로그인 없음', timeout: '시간 초과', network: '인터넷 연결 안 됨', auth: '키가 틀림', permission: '권한 없음',

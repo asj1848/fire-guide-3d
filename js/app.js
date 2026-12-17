@@ -1,17 +1,17 @@
 // 관제 화면: 도면 인식 → 3D 생성 → 감지기·QR 배치 → 안전 점검 → [화재 감지 → AI 판단 → 직원 앱 알림 → 위치별 AI 대피 안내]
 import * as THREE from 'three';
-import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=2f26cb03';
-import { computeField, findRoute, assemblyFor, inspectMetrics, WALK_MPS } from './route.js?v=2f26cb03';
-import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=2f26cb03';
-import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=2f26cb03';
-import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=2f26cb03';
-import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=2f26cb03';
-import { createViewer } from './viewer.js?v=2f26cb03';
-import { buildFactory } from './factory3d.js?v=2f26cb03';
-import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=2f26cb03';
-import { drawPlan } from './plan2d.js?v=2f26cb03';
-import { qrCanvas } from './textures.js?v=2f26cb03';
-import { zoneById } from './site.js?v=2f26cb03';
+import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=a4f75908';
+import { computeField, findRoute, assemblyFor, outdoorPath, inspectMetrics, WALK_MPS } from './route.js?v=a4f75908';
+import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=a4f75908';
+import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=a4f75908';
+import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=a4f75908';
+import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=a4f75908';
+import { createViewer } from './viewer.js?v=a4f75908';
+import { buildFactory } from './factory3d.js?v=a4f75908';
+import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=a4f75908';
+import { drawPlan } from './plan2d.js?v=a4f75908';
+import { qrCanvas } from './textures.js?v=a4f75908';
+import { zoneById } from './site.js?v=a4f75908';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -159,7 +159,7 @@ function recompute() {
   if (S.start) {
     S.route = findRoute(S.grid, S.layout, S.field, S.start.x, S.start.z);
     const asm = S.route.ok ? assemblyFor(S.layout, S.route.exit) : null;
-    S.routeFX.setRoute(S.route, asm, [S.start.x, S.start.z]);
+    S.routeFX.setRoute(S.route, asm && { ...asm, path: outdoorPath(S.layout, S.route.exit, asm) }, [S.start.x, S.start.z]);
     for (const ex of S.factory.exits) ex.highlight = S.route.ok && ex.exit.id === S.route.exit.id;
   }
   S.routeFX.setAll(S.showAll ? S.layout.qr.map((q) => findRoute(S.grid, S.layout, S.field, q.x, q.z)) : []);
@@ -443,7 +443,7 @@ function walkRoute() {
   if (!S.route?.ok) { toast('먼저 출발 위치를 고르세요'); return; }
   S.walkers.clear();
   const asm = assemblyFor(S.layout, S.route.exit);
-  S.walkers.add([...S.route.points, [asm.x, asm.z]], { speed: 1.5, color: '#3fa9ff' });
+  S.walkers.add([...S.route.points, ...outdoorPath(S.layout, S.route.exit, asm).slice(1)], { speed: 1.5, color: '#3fa9ff' });
   viewer.setFollow(S.walkers.list[0], 'third');
 }
 function evacPath(x, z) {
@@ -451,7 +451,9 @@ function evacPath(x, z) {
   if (!r.ok) return null;
   const asm = assemblyFor(S.layout, r.exit);
   const j = () => (Math.random() - 0.5) * 3;
-  return [[x, z], ...r.points.slice(1), [asm.x + j(), asm.z + j()]];
+  const out = outdoorPath(S.layout, r.exit, asm).slice(1);
+  out[out.length - 1] = [asm.x + j(), asm.z + j()]; // 집결지에서 한 점에 겹치지 않게
+  return [[x, z], ...r.points.slice(1), ...out];
 }
 function startEvac() {
   stopEvac();
