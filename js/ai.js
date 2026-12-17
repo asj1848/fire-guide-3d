@@ -1,5 +1,7 @@
 // 브라우저 → 서버(/api/ai) → Claude. 실패하면 예비(규칙) 결과로 바로 바꾼다.
 // 결과: {data, source:'ai'|'rule', reason, ms}
+// 서버는 둘 중 하나: 같은 주소의 로컬 서버(npm start) 또는 웹 링크용 AI 서버(config.js의 AI_BASE, Cloudflare Workers).
+import { AI_BASE } from './config.js?v=2f26cb03';
 
 const REASON_KO = {
   no_key: '키·로그인 없음', timeout: '시간 초과', network: '인터넷 연결 안 됨', auth: '키가 틀림', permission: '권한 없음',
@@ -14,7 +16,28 @@ const log = (e) => listeners.forEach((f) => f(e));
 
 // 서버 없이(웹 링크·정적 호스팅) 열렸으면 /api/ai를 부르지 않고 바로 예비 결과를 쓴다
 let serverless = false;
+let base = ''; // /api/ai가 있는 곳('' = 같은 주소)
 export function setServerless(v) { serverless = !!v; }
+
+async function health(b) {
+  try {
+    const r = await fetch(`${b}/api/health`, { cache: 'no-store' });
+    const j = r.ok ? await r.json() : null;
+    return j?.ok === true && typeof j.ai === 'boolean' ? j : null;
+  } catch { return null; }
+}
+/**
+ * 어느 서버로 AI를 부를지 정한다. 로컬 서버가 있으면 그쪽, 없으면(웹 링크) AI_BASE의 AI 서버.
+ * @returns {Promise<{server:boolean, ai:boolean}>} server: 같은 주소에 로컬 서버가 있는지(휴대폰 연동 등), ai: Claude를 쓸 수 있는지
+ */
+export async function checkAI() {
+  const local = await health('');
+  if (local && (local.ai || !AI_BASE)) { base = ''; serverless = false; return { server: true, ai: local.ai }; }
+  const remote = AI_BASE ? await health(AI_BASE) : null;
+  if (remote?.ai) { base = AI_BASE; serverless = false; return { server: !!local, ai: true }; }
+  serverless = !local;
+  return { server: !!local, ai: false };
+}
 
 export async function callAI(task, input, fallback, { image = null, files = undefined, timeoutMs = 30000 } = {}) {
   const t0 = performance.now();
@@ -23,7 +46,7 @@ export async function callAI(task, input, fallback, { image = null, files = unde
   let out;
   if (serverless) out = { ok: false, reason: 'offline' };
   else try {
-    const res = await fetch('/api/ai', {
+    const res = await fetch(`${base}/api/ai`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ task, input, image, files }), signal: ctrl.signal,
     });

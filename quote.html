@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>D · 소화설비 견적 도우미</title>
-  <link rel="stylesheet" href="css/kit.css?v=385f9b1a">
+  <link rel="stylesheet" href="css/kit.css?v=2f26cb03">
   <style>
     .layout { display: grid; grid-template-columns: 360px 1fr; gap: 14px; align-items: start; }
     @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
@@ -68,6 +68,18 @@
     .aires .tag { white-space: nowrap; }
     .ai-filled .input, .ai-filled .stepper, .chip.ai-filled, .check.ai-filled { box-shadow: 0 0 0 2px #c4b5fd; }
     .ai-badge { display: inline-block; font-size: 10.5px; font-weight: 900; color: #fff; background: var(--accent); border-radius: 5px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
+    .send { margin-top: 6px; padding: 14px; border-radius: 12px; background: var(--accent-bg); border: 1px solid #ddd0f7; }
+    .send-h { font-weight: 900; margin-bottom: 8px; }
+    .send-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    .send-btns .btn { flex: 1 1 150px; }
+    .recv { display: none; }
+    body.received .recv { display: flex; }
+    body.received #aiCard, body.received .side, body.received #resultCard, body.received #formCard, body.received .zone-band { display: none !important; }
+    body.received .layout { display: block; }
+    .recv { gap: 10px 14px; flex-wrap: wrap; align-items: center; padding: 14px 16px; margin-bottom: 14px; border-radius: 14px; background: #fff; border: 2px solid var(--accent); }
+    .recv .t { flex: 1; min-width: 220px; }
+    .recv b { font-size: 16px; }
+    @media print { .recv { display: none !important; } }
     @media print { .layout { display: block; } .side, #resultCard, #formCard { display: none !important; } .doc { border: 0; box-shadow: none; padding: 0; } }
   </style>
 </head>
@@ -79,6 +91,11 @@
   </div></header>
 
   <main class="wrap">
+    <div class="recv no-print" id="recv">
+      <div class="t"><b>📨 받은 견적 요청서</b><div class="muted" id="recvInfo">보낸 사람이 입력한 그대로입니다.</div></div>
+      <button class="btn primary" onclick="print()">🖨 인쇄 · PDF 저장</button>
+      <button class="btn" id="btnEdit">✏️ 값 고쳐서 다시 계산</button>
+    </div>
     <!-- ⓪ 도면으로 자동 견적 -->
     <section class="card no-print ai-card" id="aiCard">
       <div class="ai-head">
@@ -164,7 +181,7 @@
         <!-- ③ 견적 요청서 -->
         <section class="card no-print" id="formCard">
           <h2><span class="n">3</span>견적 요청서</h2>
-          <p class="sub">적은 내용은 이 기기 밖으로 보내지지 않습니다. 인쇄(PDF 저장)하거나 복사해서 전달하세요.</p>
+          <p class="sub">아래를 채우고 메일·카카오톡으로 바로 보내세요. 이 앱이 몰래 보내는 일은 없습니다. 내 메일 앱·공유 창이 열리면 확인하고 직접 보냅니다.</p>
           <div class="grid2">
             <label class="field"><span>상호(가게·회사 이름)</span><input class="input" id="fName" placeholder="예: 행복분식"></label>
             <label class="field"><span>담당자</span><input class="input" id="fWho" placeholder="예: 김민지"></label>
@@ -173,8 +190,19 @@
           </div>
           <div class="field"><span>희망 시공 시기</span><div class="chips" id="fWhen"></div></div>
           <label class="field"><span>추가 요청</span><textarea class="input" id="fMemo" placeholder="예: 영업 중이라 밤에 공사 희망"></textarea></label>
-          <div class="row">
-            <button class="btn primary" id="btnPrint">🖨 인쇄 · PDF 저장</button>
+          <div class="send">
+            <div class="send-h">📨 보내기</div>
+            <label class="field"><span>받는 메일 주소 <small class="muted">(시공업체·담당 부서. 한 번 적으면 기억)</small></span>
+              <input class="input" id="fTo" type="email" inputmode="email" placeholder="예: sales@company.co.kr"></label>
+            <div class="send-btns">
+              <button class="btn primary" id="btnMail">📧 메일로 보내기</button>
+              <button class="btn" id="btnShare" hidden>💬 카톡·문자로 공유</button>
+              <button class="btn" id="btnLink">🔗 요청서 링크 복사</button>
+            </div>
+            <p class="muted" style="margin:8px 0 0;font-size:12.5px">메일·공유에는 <b>요약</b>과 <b>요청서 링크</b>가 들어갑니다. 받는 사람이 링크를 누르면 이 요청서(설비 목록·금액 포함)가 그대로 열립니다.</p>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button class="btn" id="btnPrint">🖨 인쇄 · PDF 저장</button>
             <button class="btn" id="btnCopy">📋 내용 복사</button>
           </div>
         </section>
@@ -188,6 +216,6 @@
   </main>
   <div class="toast" id="toast" hidden></div>
 
-  <script type="module" src="js/quote.js?v=385f9b1a"></script>
+  <script type="module" src="js/quote.js?v=2f26cb03"></script>
 </body>
 </html>

@@ -1,0 +1,22 @@
+# 웹 링크용 AI 서버(Cloudflare Workers). 키는 여기 적지 않는다:
+# Cloudflare 화면 → 이 Worker → 설정 → 변수 및 비밀 → 비밀(Secret) CLAUDE_API_KEY 로 넣는다.
+name = "fire-guide-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# 이 주소에서 연 화면만 AI를 부를 수 있다(쉼표로 여러 개)
+ALLOWED_ORIGINS = "https://asj1848.github.io,http://localhost:3210"
+
+# 같은 사람(IP)이 1분에 10번까지만 — 키 요금이 새지 않게
+[[ratelimits]]
+name = "AI_LIMIT"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+[observability]
+enabled = true

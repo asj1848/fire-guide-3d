@@ -1,7 +1,8 @@
 // 주제 D · 소화설비 견적 도우미 화면
-import { USES, PYEONG, estimate, fmtArea, won } from './quote-rules.js?v=385f9b1a';
-import { initAI } from './quote-ai.js?v=385f9b1a';
-import { zoneFromURL, siteSummary, SITE_NAME } from './site.js?v=385f9b1a';
+import { USES, PYEONG, estimate, fmtArea, won } from './quote-rules.js?v=2f26cb03';
+import { initAI } from './quote-ai.js?v=2f26cb03';
+import { zoneFromURL, siteSummary, SITE_NAME } from './site.js?v=2f26cb03';
+import { getMe } from './me.js?v=2f26cb03';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -12,7 +13,7 @@ const PRESETS = [
   { label: '7층 사무실 250평', use: 'office', area: 250, unit: 'py', above: 7, below: 1, exits: 2, kitchens: 0, boilers: 1 },
   { label: '공장 1,500㎡', use: 'factory', area: 1500, unit: 'm2', above: 1, below: 0, exits: 3, kitchens: 0, boilers: 1 },
 ];
-const S = { use: 'food', unit: 'py', when: WHEN[1], last: null, ai: null };
+const S = { use: 'food', unit: 'py', when: WHEN[1], last: null, ai: null, no: '', date: '' };
 
 // ---- 입력 만들기
 $('uses').innerHTML = Object.entries(USES).map(([k, u]) => `<button class="chip" data-use="${k}">${u.name}</button>`).join('');
@@ -130,7 +131,7 @@ function renderDoc(r) {
   const f = form(), i = r.info;
   $('doc').innerHTML = `
     <h3>견적 요청서</h3>
-    <div class="no">${reqNo()} · ${today()}</div>
+    <div class="no">${S.no} · ${S.date}</div>
     <div class="to">수신: 동양하이테크산업(주) 귀중</div>
     <table>
       <tr><th>상호</th><td>${blank(f.name)}</td><th>담당자</th><td>${blank(f.who)}</td></tr>
@@ -153,7 +154,7 @@ function renderDoc(r) {
 function docText() {
   const r = S.last, f = form(), i = r.info;
   return [
-    `[견적 요청서] ${reqNo()} · ${today()}`,
+    `[견적 요청서] ${S.no} · ${S.date}`,
     '수신: 동양하이테크산업(주)',
     `상호: ${f.name || '-'} / 담당자: ${f.who || '-'} / 연락처: ${f.tel || '-'} / 지역: ${f.addr || '-'}`,
     `용도: ${i.use} / 한 층 ${fmtArea(i.floorArea)} · 지상 ${i.above}층${i.below ? ` · 지하 ${i.below}층` : ''} · 연면적 ${fmtArea(i.totalArea)}`,
@@ -164,23 +165,125 @@ function docText() {
     `합계(어림): ${won(r.total.lo)} ~ ${won(r.total.hi)}`,
     f.memo ? `\n추가 요청: ${f.memo}` : '',
     '\n※ 예시 견적이며 실제 견적은 현장 확인 후 확정됩니다.',
+    `\n요청서 전체 보기: ${shareURL()}`,
   ].join('\n');
 }
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2400);
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2800);
 }
+
+// ---------------- 보내기: 메일 · 카톡 공유 · 링크 ----------------
+// 서버 없이 동작한다. 요청서 전체를 링크의 # 뒤에 담아서(서버로 가지 않는 부분) 받는 사람이 그대로 열어 본다.
+const TO_KEY = 'fg.quote.to';
+try { $('fTo').value = localStorage.getItem(TO_KEY) || ''; } catch { /* 저장소를 못 쓰면 매번 적는다 */ }
+$('fTo').addEventListener('change', () => { try { localStorage.setItem(TO_KEY, $('fTo').value.trim()); } catch { /* 무시 */ } });
+
+const b64u = (s) => { let bin = ''; for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
+const NUMS = ['area', 'above', 'below', 'exits', 'kitchens', 'boilers', 'rooms'];
+function snapshot() {
+  return {
+    v: 1, no: S.no, d: S.date, use: S.use, unit: S.unit, n: NUMS.map((k) => +$(k).value || 0),
+    wl: $('windowless').checked, fp: $('fireproof').checked, f: form(),
+    ai: S.ai ? { source: S.ai.source, docs: S.ai.docs || [], missing: S.ai.missing || [] } : null,
+  };
+}
+function shareURL() {
+  const u = new URL('quote.html', location.href);
+  u.search = ''; u.hash = `r=${b64u(JSON.stringify(snapshot()))}`;
+  return u.href;
+}
+function subject() {
+  const f = form(), i = S.last.info;
+  return `[견적 요청] ${f.name || '소화설비'} · ${i.use} ${fmtArea(i.totalArea)}`;
+}
+/** 메일 본문: 요약 + 전체 요청서 링크(메일 앱마다 본문 길이 제한이 있어 설비는 이름만) */
+function mailBody() {
+  const r = S.last, f = form(), i = r.info;
+  return [
+    '안녕하세요. 소화설비 견적을 요청드립니다.', '',
+    '▶ 요청서 전체 보기(설비별 수량·금액):', shareURL(), '',
+    `■ 요청 번호: ${S.no} (${S.date})`,
+    `■ 상호: ${f.name || '-'} / 담당자: ${f.who || '-'} / 연락처: ${f.tel || '-'}`,
+    `■ 지역: ${f.addr || '-'} / 희망 시기: ${f.when}`,
+    `■ 건물: ${i.use} · 한 층 ${fmtArea(i.floorArea)} · 지상 ${i.above}층${i.below ? ` · 지하 ${i.below}층` : ''} (연면적 ${fmtArea(i.totalArea)})`,
+    `■ 필요 설비: ${r.items.map((it) => it.name).join(', ')}`,
+    `■ 예상 금액(어림): ${won(r.total.lo)} ~ ${won(r.total.hi)}`,
+    f.memo ? `■ 추가 요청: ${f.memo}` : '',
+    '',
+    '※ 입력한 건물 정보로 자동 계산한 예시 견적입니다. 현장 확인 후 확정 견적을 부탁드립니다.',
+  ].join('\n');
+}
+function needInfo() {
+  if ($('fName').value.trim() || $('fTel').value.trim()) return true;
+  toast('상호나 연락처를 적어야 업체가 답할 수 있어요');
+  $('fName').focus();
+  return false;
+}
+$('btnMail').onclick = () => {
+  if (!needInfo()) return;
+  const to = $('fTo').value.trim();
+  if (to && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) { toast('받는 메일 주소를 확인해 주세요'); $('fTo').focus(); return; }
+  try { localStorage.setItem(TO_KEY, to); } catch { /* 무시 */ }
+  location.href = `mailto:${to}?subject=${encodeURIComponent(subject())}&body=${encodeURIComponent(mailBody())}`;
+  toast('📧 메일 앱을 열었습니다. 내용을 확인하고 보내기를 누르세요 (안 열리면 "내용 복사" 후 웹메일에 붙여 넣기)');
+};
+if (navigator.share) $('btnShare').hidden = false;
+$('btnShare').onclick = async () => {
+  if (!needInfo()) return;
+  const f = form(), r = S.last;
+  try {
+    await navigator.share({ title: subject(), text: `${subject()}\n예상 ${won(r.total.lo)}~${won(r.total.hi)} · 연락처 ${f.tel || '-'}\n요청서 보기:`, url: shareURL() });
+  } catch (e) { if (e?.name !== 'AbortError') toast('공유 창을 열지 못했습니다. "요청서 링크 복사"를 써 주세요'); }
+};
+$('btnLink').onclick = async () => {
+  try { await navigator.clipboard.writeText(shareURL()); toast('🔗 요청서 링크를 복사했습니다. 카톡·문자에 붙여 넣으세요'); }
+  catch { toast('복사가 막혀 있습니다'); }
+};
 $('btnPrint').onclick = () => window.print();
 $('btnCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(docText()); toast('📋 견적 요청서 내용을 복사했습니다'); }
   catch { toast('복사가 막혀 있습니다. 미리보기를 길게 눌러 복사하세요'); }
 };
 
-update();
+// ---------------- 받은 요청서 열기(quote.html#r=...) ----------------
+function loadReceived() {
+  const m = location.hash.match(/^#r=([\w-]+)$/);
+  if (!m) return false;
+  let d;
+  try { d = JSON.parse(unb64u(m[1])); } catch { toast('요청서 링크가 잘렸거나 잘못되었습니다'); return false; }
+  if (d?.v !== 1 || !USES[d.use]) return false;
+  S.use = d.use; S.unit = d.unit === 'm2' ? 'm2' : 'py';
+  NUMS.forEach((k, i) => { if (Number.isFinite(+d.n?.[i])) $(k).value = +d.n[i]; });
+  $('windowless').checked = !!d.wl; $('fireproof').checked = d.fp !== false;
+  const f = d.f || {};
+  $('fName').value = f.name || ''; $('fWho').value = f.who || ''; $('fTel').value = f.tel || ''; $('fAddr').value = f.addr || ''; $('fMemo').value = f.memo || '';
+  if (WHEN.includes(f.when)) S.when = f.when;
+  S.ai = d.ai && Array.isArray(d.ai.docs) ? d.ai : null;
+  S.no = String(d.no || S.no); S.date = String(d.d || S.date);
+  document.body.classList.add('received');
+  $('recvInfo').textContent = `${S.no} · ${S.date} · 보낸 곳: ${[f.name, f.who].filter(Boolean).join(' ') || '-'}${f.tel ? ` (${f.tel})` : ''}`;
+  update();
+  return true;
+}
+$('btnEdit').onclick = () => {
+  document.body.classList.remove('received');
+  history.replaceState(null, '', location.pathname + location.search);
+  scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+S.no = reqNo(); S.date = today();
+const received = loadReceived();
+if (!received) {
+  update();
+  const me = getMe();
+  if (me && !$('fWho').value) { $('fWho').value = `${me.team ? `${me.team} ` : ''}${me.name}`; update(); }
+}
 initAI({ onApply: applyAI });
 
 // 구역 QR(quote.html?zone=Z1-05)로 들어오면 현장 건물 대장으로 칸을 채운다
-const qz = zoneFromURL();
+const qz = received ? null : zoneFromURL();
 if (qz) {
   applyAI(siteSummary(), { source: 'site', docs: ['현장 설비 대장'], missing: ['이미 설치된 설비 현황', '층별 천장 높이'] });
   document.querySelector('main').insertAdjacentHTML('afterbegin', `<div class="zone-band no-print"><span class="qr">QR ${qz.id}</span><span class="zn">📍 ${esc(qz.name)}</span><span>${esc(SITE_NAME)}의 건물 정보(용도·면적·층수·출입구)를 대장에서 자동으로 채웠습니다.</span><a class="muted" href="zone.html?z=${qz.id}">구역 화면</a></div>`);

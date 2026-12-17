@@ -1,17 +1,17 @@
 // 관제 화면: 도면 인식 → 3D 생성 → 감지기·QR 배치 → 안전 점검 → [화재 감지 → AI 판단 → 직원 앱 알림 → 위치별 AI 대피 안내]
 import * as THREE from 'three';
-import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=385f9b1a';
-import { computeField, findRoute, assemblyFor, inspectMetrics, WALK_MPS } from './route.js?v=385f9b1a';
-import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=385f9b1a';
-import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=385f9b1a';
-import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=385f9b1a';
-import { callAI, onAILog, reasonKo, shrinkImage, setServerless } from './ai.js?v=385f9b1a';
-import { createViewer } from './viewer.js?v=385f9b1a';
-import { buildFactory } from './factory3d.js?v=385f9b1a';
-import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=385f9b1a';
-import { drawPlan } from './plan2d.js?v=385f9b1a';
-import { qrCanvas } from './textures.js?v=385f9b1a';
-import { zoneById } from './site.js?v=385f9b1a';
+import { defaultLayout, validateLayout, buildGrid, autoPlaceQR, zoneAt } from './layout.js?v=2f26cb03';
+import { computeField, findRoute, assemblyFor, inspectMetrics, WALK_MPS } from './route.js?v=2f26cb03';
+import { buildSmokeGrid, predictSmoke, draftNear, routeSmokeRisk, smokeAt } from './smoke.js?v=2f26cb03';
+import { ruleGuide, ruleAnnounce, ruleInspect, ruleDrill, guideInput, RULES, LANGS, SPEECH_LANG } from './guide.js?v=2f26cb03';
+import { autoPlaceSensors, readSensors, estimateFires, detectInput, ruleDetect } from './sensors.js?v=2f26cb03';
+import { callAI, onAILog, reasonKo, shrinkImage, checkAI } from './ai.js?v=2f26cb03';
+import { createViewer } from './viewer.js?v=2f26cb03';
+import { buildFactory } from './factory3d.js?v=2f26cb03';
+import { FireFX, RouteFX, Walkers, SensorFX, FirePointFX, UserFX, SmokeForecastFX } from './fx.js?v=2f26cb03';
+import { drawPlan } from './plan2d.js?v=2f26cb03';
+import { qrCanvas } from './textures.js?v=2f26cb03';
+import { zoneById } from './site.js?v=2f26cb03';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,12 +55,9 @@ setInterval(() => { $('chipClock').textContent = new Date().toLocaleTimeString('
 // ---------------- 시작 ----------------
 async function init() {
   // 서버(npm start)가 있는지 확인. 웹 링크(정적 호스팅)로 열면 서버 없이 예비 모드로 동작
-  try {
-    const h = await (await fetch('/api/health')).json();
-    S.server = h?.ok === true && typeof h.ai === 'boolean';
-    S.aiOn = S.server && h.ai;
-  } catch { S.server = false; S.aiOn = false; }
-  setServerless(!S.server);
+  // (웹 링크에서도 config.js에 AI 서버 주소가 있으면 Claude를 쓴다)
+  const h = await checkAI();
+  S.server = h.server; S.aiOn = h.ai;
   // 서버가 있어야 되는 기능(휴대폰 앱 연동·QR 인쇄)은 숨긴다
   for (const id of ['btnPrint', 'btnApp', 'btnPhone']) $(id).hidden = !S.server;
   $('chipAI').textContent = S.aiOn ? '● Claude AI 연결' : '○ AI 예비 모드';
